@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root{ padding-top:env(safe-area-inset-top,0); padding-bottom:env(safe-area-inset-bottom,0); color-scheme:light }
+  html,body{height:100%}
+  body{margin:0; font:14px system-ui,-apple-system,sans-serif}
+  img{max-width:100%}
+  [hidden]{display:none!important}
+</style>
+<title>Delta</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* ===== PROYECTO DELTA — buscador propio de Alpha SK Studios =====
+   Concepto de diseno: fondo "aurora" animado sobre tinta oscura, un
+   acento verde-menta electrico (el "delta"), vistas que se deslizan.
+   Colores en tokens (claro + oscuro). Tipografias: Sora (titulos) + Inter (texto). */
+
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+
+:root{
+  /* --- paleta MODO CLARO --- */
+  --bg:#f4f7f6;
+  --bg2:#ffffff;
+  --ink:#0d1b17;
+  --muted:#5d6f69;
+  --line:#dde6e2;
+  --card:rgba(255,255,255,.72);
+  --card-brd:rgba(16,40,33,.10);
+  --accent:#07b784;      /* verde delta */
+  --accent2:#0ea5c4;     /* cian de apoyo */
+  --accent-ink:#043d2c;
+  --glow:rgba(7,183,132,.28);
+  --shadow:0 18px 50px -18px rgba(12,40,33,.35);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#060b0a;
+    --bg2:#0b1512;
+    --ink:#eafaf4;
+    --muted:#8aa39b;
+    --line:#19302a;
+    --card:rgba(14,26,22,.62);
+    --card-brd:rgba(120,230,195,.14);
+    --accent:#19e8a6;
+    --accent2:#28c7e8;
+    --accent-ink:#04120d;
+    --glow:rgba(25,232,166,.30);
+    --shadow:0 22px 60px -20px rgba(0,0,0,.7);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#060b0a; --bg2:#0b1512; --ink:#eafaf4; --muted:#8aa39b;
+  --line:#19302a; --card:rgba(14,26,22,.62); --card-brd:rgba(120,230,195,.14);
+  --accent:#19e8a6; --accent2:#28c7e8; --accent-ink:#04120d;
+  --glow:rgba(25,232,166,.30); --shadow:0 22px 60px -20px rgba(0,0,0,.7);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:'Inter',system-ui,sans-serif;
+  min-height:100%;
+  overflow-x:hidden;
+}
+h1,h2,h3,.brand,.btn,.tab{font-family:'Sora','Inter',sans-serif}
+
+/* fondo animado */
+#aurora{position:fixed; inset:0; z-index:-2; width:100%; height:100%; display:block}
+.grain{position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:radial-gradient(1200px 600px at 50% -10%, var(--glow), transparent 60%);
+  opacity:.9}
+
+/* ===== barra superior ===== */
+.topbar{
+  position:fixed; top:env(safe-area-inset-top,0); left:0; right:0; z-index:20;
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:14px max(16px,env(safe-area-inset-right,0)) 14px max(16px,env(safe-area-inset-left,0));
+}
+body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0);
+  z-index:19; background:var(--bg)}
+.top-brand{display:flex; align-items:center; gap:9px; font-family:'Sora'; font-weight:800;
+  font-size:1.05rem; letter-spacing:.02em; cursor:pointer}
+.top-brand .mark{width:26px; height:26px}
+.top-actions{display:flex; align-items:center; gap:8px}
+
+.ghost{
+  border:1px solid var(--line); background:transparent; color:var(--ink);
+  padding:8px 15px; border-radius:999px; font-weight:600; font-size:.9rem;
+  cursor:pointer; transition:.2s; font-family:'Sora'}
+.ghost:hover{border-color:var(--accent); color:var(--accent); transform:translateY(-1px)}
+.solid{
+  border:0; background:linear-gradient(120deg,var(--accent),var(--accent2));
+  color:var(--accent-ink); padding:9px 17px; border-radius:999px; font-weight:700;
+  font-size:.9rem; cursor:pointer; transition:.2s; font-family:'Sora';
+  box-shadow:0 8px 20px -8px var(--glow)}
+.solid:hover{transform:translateY(-1px); box-shadow:0 12px 26px -8px var(--glow)}
+
+/* avatar usuario */
+.userbox{position:relative}
+.avatar{width:40px; height:40px; border-radius:50%; cursor:pointer; border:0;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink); font-family:'Sora'; font-weight:800; font-size:1rem;
+  display:grid; place-items:center; transition:.2s; box-shadow:0 6px 16px -6px var(--glow)}
+.avatar:hover{transform:scale(1.06)}
+.menu{position:absolute; right:0; top:48px; width:210px; background:var(--bg2);
+  border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow);
+  padding:8px; opacity:0; visibility:hidden; transform:translateY(-6px); transition:.18s}
+.menu.show{opacity:1; visibility:visible; transform:translateY(0)}
+.menu .who{padding:10px 12px; border-bottom:1px solid var(--line); margin-bottom:6px}
+.menu .who b{display:block; font-family:'Sora'}
+.menu .who span{font-size:.8rem; color:var(--muted)}
+.menu button{width:100%; text-align:left; background:transparent; border:0; color:var(--ink);
+  padding:10px 12px; border-radius:10px; cursor:pointer; font-size:.92rem}
+.menu button:hover{background:var(--card)}
+
+/* ===== vistas ===== */
+.view{display:none; min-height:100vh; min-height:100dvh}
+.view.active{display:block; animation:fade .5s ease}
+@keyframes fade{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none}}
+
+/* --- INICIO (buscador) --- */
+.home{
+  min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:110px max(16px,env(safe-area-inset-left,0)) 48px max(16px,env(safe-area-inset-right,0));
+  gap:26px; text-align:center}
+.logo-wrap{display:flex; flex-direction:column; align-items:center; gap:4px}
+.logo{display:flex; align-items:center; gap:14px}
+.logo .mark{width:62px; height:62px; animation:float 5s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px)}}
+.logo h1{font-size:clamp(3rem,13vw,5.2rem); font-weight:800; letter-spacing:-.02em; margin:0;
+  line-height:1}
+.logo .d{background:linear-gradient(120deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text; background-clip:text; color:transparent}
+.tagline{color:var(--muted); font-size:.98rem; letter-spacing:.04em; margin-top:2px}
+
+.searchzone{width:100%; max-width:640px; display:flex; flex-direction:column; gap:16px}
+.tabs{display:flex; gap:6px; justify-content:center}
+.tab{border:1px solid var(--line); background:transparent; color:var(--muted);
+  padding:7px 16px; border-radius:999px; font-size:.86rem; font-weight:600; cursor:pointer; transition:.2s}
+.tab.on{color:var(--accent-ink); background:linear-gradient(120deg,var(--accent),var(--accent2)); border-color:transparent}
+
+.searchbar{
+  display:flex; align-items:center; gap:12px; width:100%;
+  background:var(--card); border:1px solid var(--card-brd); border-radius:999px;
+  padding:7px 7px 7px 20px; backdrop-filter:blur(14px);
+  box-shadow:var(--shadow); transition:.25s}
+.searchbar:focus-within{border-color:var(--accent); box-shadow:0 0 0 4px var(--glow), var(--shadow)}
+.searchbar svg{flex:0 0 auto; color:var(--muted)}
+.searchbar input{flex:1; min-width:0; border:0; background:transparent; color:var(--ink);
+  font-size:1.05rem; outline:0; font-family:'Inter'}
+.searchbar input::placeholder{color:var(--muted)}
+.go{flex:0 0 auto; border:0; width:46px; height:46px; border-radius:50%;
+  background:linear-gradient(120deg,var(--accent),var(--accent2)); color:var(--accent-ink);
+  cursor:pointer; display:grid; place-items:center; transition:.2s}
+.go:hover{transform:scale(1.07) rotate(6deg)}
+
+.lucky{display:flex; gap:10px; justify-content:center; flex-wrap:wrap}
+.lucky .ghost{font-size:.88rem}
+
+/* accesos directos */
+.shortcuts{display:flex; gap:14px; flex-wrap:wrap; justify-content:center; max-width:560px}
+.sc{display:flex; flex-direction:column; align-items:center; gap:7px; width:74px;
+  text-decoration:none; color:var(--muted); font-size:.74rem; transition:.2s}
+.sc .ic{width:52px; height:52px; border-radius:16px; background:var(--card);
+  border:1px solid var(--card-brd); display:grid; place-items:center; font-size:1.4rem;
+  transition:.2s; backdrop-filter:blur(10px)}
+.sc:hover{color:var(--ink)}
+.sc:hover .ic{transform:translateY(-4px); border-color:var(--accent); box-shadow:0 10px 24px -12px var(--glow)}
+
+/* --- AUTH (login / registro) --- */
+.auth{min-height:100dvh; display:grid; place-items:center;
+  padding:110px max(16px,env(safe-area-inset-left,0)) 48px max(16px,env(safe-area-inset-right,0))}
+.card{width:100%; max-width:410px; background:var(--card); border:1px solid var(--card-brd);
+  border-radius:26px; padding:30px 26px; backdrop-filter:blur(18px); box-shadow:var(--shadow);
+  animation:pop .45s ease}
+@keyframes pop{from{opacity:0; transform:scale(.96) translateY(14px)} to{opacity:1; transform:none}}
+.card .head{text-align:center; margin-bottom:22px}
+.card .head .mark{width:44px; height:44px; margin:0 auto 10px}
+.card h2{margin:0 0 4px; font-size:1.5rem; font-weight:700}
+.card .head p{margin:0; color:var(--muted); font-size:.9rem}
+
+.field{margin-bottom:14px}
+.field label{display:block; font-size:.82rem; font-weight:600; margin-bottom:6px; color:var(--muted)}
+.field input{width:100%; padding:13px 15px; border-radius:13px; border:1px solid var(--line);
+  background:var(--bg2); color:var(--ink); font-size:.98rem; outline:0; transition:.2s; font-family:'Inter'}
+.field input:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--glow)}
+.submit{width:100%; border:0; padding:14px; border-radius:13px; cursor:pointer; margin-top:6px;
+  background:linear-gradient(120deg,var(--accent),var(--accent2)); color:var(--accent-ink);
+  font-family:'Sora'; font-weight:700; font-size:1rem; transition:.2s;
+  box-shadow:0 10px 24px -10px var(--glow)}
+.submit:hover{transform:translateY(-2px)}
+.swap{text-align:center; margin-top:16px; font-size:.9rem; color:var(--muted)}
+.swap a{color:var(--accent); font-weight:600; text-decoration:none; cursor:pointer}
+.msg{font-size:.85rem; padding:10px 13px; border-radius:11px; margin-bottom:14px; display:none}
+.msg.err{display:block; background:rgba(230,70,70,.12); color:#e05656; border:1px solid rgba(230,70,70,.25)}
+.msg.ok{display:block; background:var(--glow); color:var(--accent-ink); border:1px solid var(--accent)}
+:root:not([data-theme="light"]) .msg.ok{color:var(--accent)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .msg.ok{color:var(--accent)}}
+
+.demo{margin-top:18px; padding-top:16px; border-top:1px dashed var(--line); font-size:.8rem; color:var(--muted)}
+.demo b{color:var(--ink); font-family:'Sora'}
+.demo code{background:var(--bg2); border:1px solid var(--line); border-radius:6px; padding:1px 6px;
+  font-family:ui-monospace,monospace; color:var(--accent); cursor:pointer}
+
+.theme-btn{width:40px; height:40px; border-radius:50%; border:1px solid var(--line);
+  background:transparent; color:var(--ink); cursor:pointer; display:grid; place-items:center; transition:.2s}
+.theme-btn:hover{border-color:var(--accent); color:var(--accent)}
+
+@media (max-width:420px){
+  .top-brand span{display:none}
+  .ghost{padding:8px 12px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important; transition:none!important}
+}
+</style>
+
+<canvas id="aurora"></canvas>
+<div class="grain"></div>
+
+<!-- barra superior -->
+<div class="topbar">
+  <div class="top-brand" onclick="go('inicio')">
+    <svg class="mark" viewBox="0 0 48 48" fill="none"><defs><linearGradient id="g1" x1="0" y1="0" x2="48" y2="48"><stop stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent2)"/></linearGradient></defs><path d="M24 6 L42 40 H6 Z" stroke="url(#g1)" stroke-width="3.5" stroke-linejoin="round" fill="none"/><path d="M24 18 L33 36 H15 Z" fill="url(#g1)"/></svg>
+    <span>Delta</span>
+  </div>
+  <div class="top-actions" id="topActions"></div>
+</div>
+
+<!-- ===== INICIO ===== -->
+<section class="view active" id="view-inicio">
+  <div class="home">
+    <div class="logo-wrap">
+      <div class="logo">
+        <svg class="mark" viewBox="0 0 48 48" fill="none"><path d="M24 6 L42 40 H6 Z" stroke="url(#g1)" stroke-width="3.5" stroke-linejoin="round" fill="none"/><path d="M24 18 L33 36 H15 Z" fill="url(#g1)"/></svg>
+        <h1><span class="d">Delta</span></h1>
+      </div>
+      <div class="tagline">BUSCÁ · DESCUBRÍ · CONECTÁ</div>
+    </div>
+
+    <div class="searchzone">
+      <div class="tabs">
+        <button class="tab on" data-m="web" onclick="setMode('web')">🔎 Web</button>
+        <button class="tab" data-m="yt" onclick="setMode('yt')">▶️ Videos</button>
+        <button class="tab" data-m="img" onclick="setMode('img')">🖼️ Imágenes</button>
+      </div>
+      <form class="searchbar" onsubmit="buscar(event)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="q" placeholder="Buscá lo que quieras en Delta…" autocomplete="off" autofocus>
+        <button class="go" type="submit" aria-label="Buscar">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </form>
+      <div class="lucky">
+        <button class="ghost" type="button" onclick="suerte()">✨ Me siento con suerte</button>
+      </div>
+    </div>
+
+    <div class="shortcuts">
+      <a class="sc" href="https://www.youtube.com" target="_blank"><span class="ic">▶️</span>YouTube</a>
+      <a class="sc" href="https://www.wikipedia.org" target="_blank"><span class="ic">📚</span>Wikipedia</a>
+      <a class="sc" href="https://github.com" target="_blank"><span class="ic">🐙</span>GitHub</a>
+      <a class="sc" href="https://mail.google.com" target="_blank"><span class="ic">✉️</span>Correo</a>
+      <a class="sc" href="https://maps.google.com" target="_blank"><span class="ic">🗺️</span>Mapas</a>
+      <a class="sc" href="https://www.twitch.tv" target="_blank"><span class="ic">🎮</span>Twitch</a>
+    </div>
+  </div>
+</section>
+
+<!-- ===== LOGIN ===== -->
+<section class="view" id="view-login">
+  <div class="auth">
+    <div class="card">
+      <div class="head">
+        <svg class="mark" viewBox="0 0 48 48" fill="none"><path d="M24 6 L42 40 H6 Z" stroke="url(#g1)" stroke-width="3.5" stroke-linejoin="round" fill="none"/><path d="M24 18 L33 36 H15 Z" fill="url(#g1)"/></svg>
+        <h2>Iniciar sesión</h2>
+        <p>Entrá a tu cuenta de Delta</p>
+      </div>
+      <div class="msg" id="loginMsg"></div>
+      <form onsubmit="login(event)">
+        <div class="field"><label>Usuario o correo</label><input id="lUser" placeholder="andres" autocomplete="username"></div>
+        <div class="field"><label>Contraseña</label><input id="lPass" type="password" placeholder="••••••" autocomplete="current-password"></div>
+        <button class="submit" type="submit">Entrar</button>
+      </form>
+      <div class="swap">¿No tenés cuenta? <a onclick="go('registro')">Registrate</a></div>
+      <div class="demo">
+        <b>Cuentas de prueba</b><br>
+        Usuario <code onclick="fillDemo('andres','1234')">andres</code> · clave <code onclick="fillDemo('andres','1234')">1234</code><br>
+        Usuario <code onclick="fillDemo('profe','delta2026')">profe</code> · clave <code onclick="fillDemo('profe','delta2026')">delta2026</code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== REGISTRO ===== -->
+<section class="view" id="view-registro">
+  <div class="auth">
+    <div class="card">
+      <div class="head">
+        <svg class="mark" viewBox="0 0 48 48" fill="none"><path d="M24 6 L42 40 H6 Z" stroke="url(#g1)" stroke-width="3.5" stroke-linejoin="round" fill="none"/><path d="M24 18 L33 36 H15 Z" fill="url(#g1)"/></svg>
+        <h2>Crear cuenta</h2>
+        <p>Sumate a Delta en un minuto</p>
+      </div>
+      <div class="msg" id="regMsg"></div>
+      <form onsubmit="registrar(event)">
+        <div class="field"><label>Nombre de usuario</label><input id="rUser" placeholder="tu_usuario" autocomplete="username"></div>
+        <div class="field"><label>Correo</label><input id="rMail" type="email" placeholder="vos@correo.com" autocomplete="email"></div>
+        <div class="field"><label>Contraseña</label><input id="rPass" type="password" placeholder="mínimo 4 caracteres" autocomplete="new-password"></div>
+        <div class="field"><label>Repetir contraseña</label><input id="rPass2" type="password" placeholder="repetila" autocomplete="new-password"></div>
+        <button class="submit" type="submit">Registrarme</button>
+      </form>
+      <div class="swap">¿Ya tenés cuenta? <a onclick="go('login')">Iniciá sesión</a></div>
+    </div>
+  </div>
+</section>
+
+<script>
+/* =====================================================================
+   PROYECTO DELTA — logica (JavaScript basico, bien comentado)
+   ===================================================================== */
+
+/* --- 1) BASE DE DATOS de cuentas ---------------------------------------
+   Guardamos las cuentas en el navegador (localStorage). Vienen unas
+   cuentas de prueba ya cargadas. Las contraseñas se guardan "hasheadas"
+   (convertidas con SHA-256) para no dejarlas a la vista: mas profesional. */
+
+const CUENTAS_INICIALES = [
+  {usuario:'andres', correo:'andres@delta.com', clave:'1234'},
+  {usuario:'profe',  correo:'profe@delta.com',  clave:'delta2026'},
+  {usuario:'admin',  correo:'admin@delta.com',  clave:'admin'},
+  {usuario:'lucia',  correo:'lucia@delta.com',  clave:'4321'},
+  {usuario:'juan',   correo:'juan@delta.com',   clave:'hola123'},
+  {usuario:'demo',   correo:'demo@delta.com',   clave:'demo'},
+];
+
+// convierte una clave en un hash (texto raro imposible de leer al reves)
+async function hashear(texto){
+  const datos = new TextEncoder().encode(texto);
+  const buf = await crypto.subtle.digest('SHA-256', datos);
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+let BASE = []; // aca viven todas las cuentas ya con la clave hasheada
+
+async function cargarBase(){
+  // 1. arrancamos de las cuentas de prueba (siempre existen)
+  BASE = [];
+  for(const c of CUENTAS_INICIALES){
+    BASE.push({usuario:c.usuario, correo:c.correo, hash: await hashear(c.clave)});
+  }
+  // 2. sumamos las cuentas que el usuario haya registrado antes
+  try{
+    const guardadas = JSON.parse(localStorage.getItem('delta_cuentas') || '[]');
+    for(const g of guardadas){
+      if(!BASE.some(x=>x.usuario===g.usuario)) BASE.push(g);
+    }
+  }catch(e){}
+}
+
+function guardarNuevas(){
+  // guardamos solo las registradas por el usuario (no las de prueba)
+  const nombresPrueba = CUENTAS_INICIALES.map(c=>c.usuario);
+  const nuevas = BASE.filter(c=>!nombresPrueba.includes(c.usuario));
+  try{ localStorage.setItem('delta_cuentas', JSON.stringify(nuevas)); }catch(e){}
+}
+
+/* --- 2) SESION del usuario (quien esta conectado) --------------------- */
+function usuarioActual(){
+  try{ return JSON.parse(localStorage.getItem('delta_sesion') || 'null'); }catch(e){ return null; }
+}
+function pintarTopbar(){
+  const cont = document.getElementById('topActions');
+  const u = usuarioActual();
+  const temaBtn = `<button class="theme-btn" onclick="toggleTema()" aria-label="Tema" title="Cambiar tema">
+     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg></button>`;
+  if(u){
+    const inicial = (u.usuario[0]||'?').toUpperCase();
+    cont.innerHTML = temaBtn + `<div class="userbox">
+      <button class="avatar" onclick="toggleMenu(event)">${inicial}</button>
+      <div class="menu" id="userMenu">
+        <div class="who"><b>${u.usuario}</b><span>${u.correo}</span></div>
+        <button onclick="go('inicio')">🏠 Inicio</button>
+        <button onclick="cerrarSesion()">🚪 Cerrar sesión</button>
+      </div></div>`;
+  }else{
+    cont.innerHTML = temaBtn +
+      `<button class="ghost" onclick="go('login')">Iniciar sesión</button>
+       <button class="solid" onclick="go('registro')">Registrarse</button>`;
+  }
+}
+function toggleMenu(e){ e.stopPropagation(); document.getElementById('userMenu').classList.toggle('show'); }
+document.addEventListener('click',()=>{ const m=document.getElementById('userMenu'); if(m) m.classList.remove('show'); });
+
+function cerrarSesion(){
+  localStorage.removeItem('delta_sesion');
+  pintarTopbar(); go('inicio');
+}
+
+/* --- 3) NAVEGACION entre vistas (inicio / login / registro) ----------- */
+function go(vista){
+  if(!['inicio','login','registro'].includes(vista)) vista='inicio';
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+vista).classList.add('active');
+  if(location.hash.slice(1)!==vista) location.hash=vista;
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',()=> go(location.hash.slice(1)||'inicio'));
+
+/* --- 4) BUSCADOR (redirige a busquedas reales) ------------------------ */
+let modo='web';
+function setMode(m){
+  modo=m;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on', t.dataset.m===m));
+  document.getElementById('q').focus();
+}
+function buscar(e){
+  e.preventDefault();
+  const q = document.getElementById('q').value.trim();
+  if(!q) return;
+  let url;
+  if(modo==='yt')      url='https://www.youtube.com/results?search_query='+encodeURIComponent(q);
+  else if(modo==='img')url='https://www.google.com/search?tbm=isch&q='+encodeURIComponent(q);
+  else                 url='https://www.google.com/search?q='+encodeURIComponent(q);
+  window.open(url,'_blank');
+}
+function suerte(){
+  const sitios=['https://www.youtube.com','https://www.wikipedia.org','https://github.com','https://www.twitch.tv'];
+  window.open(sitios[Math.floor(Math.random()*sitios.length)],'_blank');
+}
+
+/* --- 5) LOGIN --------------------------------------------------------- */
+function mostrar(id,tipo,texto){
+  const m=document.getElementById(id); m.className='msg '+tipo; m.textContent=texto;
+}
+function fillDemo(u,p){ go('login'); document.getElementById('lUser').value=u; document.getElementById('lPass').value=p; }
+
+async function login(e){
+  e.preventDefault();
+  const dato = document.getElementById('lUser').value.trim().toLowerCase();
+  const clave= document.getElementById('lPass').value;
+  if(!dato || !clave){ mostrar('loginMsg','err','Completá usuario y contraseña.'); return; }
+  // buscamos la cuenta por usuario o por correo
+  const cuenta = BASE.find(c=>c.usuario.toLowerCase()===dato || c.correo.toLowerCase()===dato);
+  if(!cuenta){ mostrar('loginMsg','err','Esa cuenta no existe.'); return; }
+  const hash = await hashear(clave);
+  if(hash!==cuenta.hash){ mostrar('loginMsg','err','Contraseña incorrecta.'); return; }
+  // todo bien: guardamos la sesion
+  localStorage.setItem('delta_sesion', JSON.stringify({usuario:cuenta.usuario, correo:cuenta.correo}));
+  mostrar('loginMsg','ok','¡Hola de nuevo, '+cuenta.usuario+'! Entrando…');
+  pintarTopbar();
+  setTimeout(()=>go('inicio'), 700);
+}
+
+/* --- 6) REGISTRO ------------------------------------------------------ */
+async function registrar(e){
+  e.preventDefault();
+  const u = document.getElementById('rUser').value.trim();
+  const mail = document.getElementById('rMail').value.trim();
+  const p1 = document.getElementById('rPass').value;
+  const p2 = document.getElementById('rPass2').value;
+  if(!u || !mail || !p1){ mostrar('regMsg','err','Completá todos los campos.'); return; }
+  if(u.length<3){ mostrar('regMsg','err','El usuario necesita al menos 3 letras.'); return; }
+  if(!mail.includes('@')){ mostrar('regMsg','err','Poné un correo válido.'); return; }
+  if(p1.length<4){ mostrar('regMsg','err','La contraseña necesita al menos 4 caracteres.'); return; }
+  if(p1!==p2){ mostrar('regMsg','err','Las contraseñas no coinciden.'); return; }
+  if(BASE.some(c=>c.usuario.toLowerCase()===u.toLowerCase())){ mostrar('regMsg','err','Ese usuario ya existe.'); return; }
+  // creamos la cuenta
+  const nueva = {usuario:u, correo:mail, hash: await hashear(p1)};
+  BASE.push(nueva); guardarNuevas();
+  localStorage.setItem('delta_sesion', JSON.stringify({usuario:u, correo:mail}));
+  mostrar('regMsg','ok','¡Cuenta creada! Bienvenido/a a Delta, '+u+'.');
+  pintarTopbar();
+  setTimeout(()=>go('inicio'), 800);
+}
+
+/* --- 7) TEMA claro / oscuro ------------------------------------------ */
+function toggleTema(){
+  const actual = document.documentElement.getAttribute('data-theme');
+  const oscuroPorSistema = matchMedia('(prefers-color-scheme:dark)').matches;
+  let nuevo;
+  if(actual) nuevo = actual==='dark' ? 'light' : 'dark';
+  else nuevo = oscuroPorSistema ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', nuevo);
+  try{ localStorage.setItem('delta_tema', nuevo); }catch(e){}
+}
+(function(){ try{ const t=localStorage.getItem('delta_tema'); if(t) document.documentElement.setAttribute('data-theme',t); }catch(e){} })();
+
+/* --- 8) FONDO animado "aurora" (canvas) ------------------------------ */
+(function aurora(){
+  const cv=document.getElementById('aurora'), ctx=cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  let W,H, blobs=[];
+  function color(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function resize(){ W=cv.width=innerWidth*devicePixelRatio; H=cv.height=innerHeight*devicePixelRatio;
+    cv.style.width=innerWidth+'px'; cv.style.height=innerHeight+'px'; }
+  function init(){
+    blobs=[];
+    const cols=[color('--accent'), color('--accent2'), color('--accent')];
+    for(let i=0;i<5;i++){
+      blobs.push({ x:Math.random()*W, y:Math.random()*H,
+        r:(180+Math.random()*220)*devicePixelRatio,
+        dx:(Math.random()-.5)*.25*devicePixelRatio, dy:(Math.random()-.5)*.25*devicePixelRatio,
+        c:cols[i%cols.length] });
+    }
+  }
+  function draw(){
+    const dark = getComputedStyle(document.body).backgroundColor;
+    ctx.clearRect(0,0,W,H);
+    ctx.globalCompositeOperation='lighter';
+    for(const b of blobs){
+      b.x+=b.dx; b.y+=b.dy;
+      if(b.x<-b.r||b.x>W+b.r) b.dx*=-1;
+      if(b.y<-b.r||b.y>H+b.r) b.dy*=-1;
+      const g=ctx.createRadialGradient(b.x,b.y,0,b.x,b.y,b.r);
+      g.addColorStop(0, b.c+'55'); g.addColorStop(1, b.c+'00');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,7); ctx.fill();
+    }
+    ctx.globalCompositeOperation='source-over';
+    if(!reduce) requestAnimationFrame(draw);
+  }
+  resize(); init(); draw();
+  addEventListener('resize',()=>{ resize(); init(); });
+  // si cambia el tema, recalculamos colores
+  new MutationObserver(init).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  matchMedia('(prefers-color-scheme:dark)').addEventListener('change', init);
+})();
+
+/* --- 9) ARRANQUE ------------------------------------------------------ */
+(async function(){
+  await cargarBase();
+  pintarTopbar();
+  go(location.hash.slice(1)||'inicio');
+})();
+</script>
+</body>
+</html>
