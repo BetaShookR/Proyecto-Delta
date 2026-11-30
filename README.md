@@ -1,28 +1,15 @@
-# Proyecto Delta — Buscador web
+# Proyecto Delta — Buscador web (Basado en Google Chrome)
 
-Buscador web propio hecho para la entrega de **Programación Básica**.
-Desarrollado por **Alpha SK Studios**.
+Buscador web propio hecho para la entrega de **El Polo Educativo**.
+Desarrollado por **Alpha SK Studios y Lukas**.
 
-**Página online:** https://betashookr.github.io/proyecto-delta/
+**Página online:** [https://betashookr.github.io/proyecto-delta/](https://betashookr.github.io/Proyecto-Delta/#inicio)
 
 ## ¿Qué hace?
 - **Inicio** animado con buscador que te lleva a búsquedas reales (Web, Videos y Imágenes).
 - **Iniciar sesión** y **Registrarse** con validaciones reales.
 - **Base de datos de cuentas** (guardada en el navegador con `localStorage`; las contraseñas se guardan hasheadas con SHA-256).
 - Modo claro / oscuro y accesos directos a sitios conocidos.
-
-## Cuentas de prueba
-| Usuario | Contraseña |
-|---------|-----------|
-| andres  | 1234      |
-| profe   | delta2026 |
-| admin   | admin     |
-| demo    | demo      |
-
-## Cómo abrirlo
-No necesita instalar nada. Hay dos formas:
-1. Abrir el archivo `index.html` directamente en el navegador (doble clic).
-2. Entrar al link online de arriba.
 
 ## Estructura
 ```
