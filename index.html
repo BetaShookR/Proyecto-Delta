@@ -219,6 +219,22 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important; transition:none!important}
 }
+
+/* --- minijuego Delta Runner --- */
+#juego{position:fixed; inset:0; z-index:50; display:grid; place-items:center;
+  padding:16px; background:rgba(3,8,7,.72); backdrop-filter:blur(8px); animation:fade .3s ease}
+.j-card{width:100%; max-width:720px; background:var(--bg2); border:1px solid var(--card-brd);
+  border-radius:22px; box-shadow:var(--shadow); padding:16px; animation:pop .35s ease}
+.j-top{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px}
+.j-title{font-family:'Sora'; font-weight:800; font-size:1.1rem;
+  background:linear-gradient(120deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text; background-clip:text; color:transparent}
+.j-close{border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer;
+  width:34px; height:34px; border-radius:10px; font-size:1rem; transition:.2s}
+.j-close:hover{border-color:var(--accent); color:var(--accent)}
+#jcv{width:100%; height:auto; display:block; border-radius:14px; background:var(--card);
+  border:1px solid var(--card-brd); touch-action:manipulation; cursor:pointer}
+.j-hint{text-align:center; color:var(--muted); font-size:.82rem; margin-top:10px}
 </style>
 
 <canvas id="aurora"></canvas>
@@ -319,6 +335,18 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
     </div>
   </div>
 </section>
+
+<!-- ===== MINIJUEGO: Delta Runner (se abre buscando "trex") ===== -->
+<div id="juego" hidden>
+  <div class="j-card">
+    <div class="j-top">
+      <span class="j-title">△ Delta Runner</span>
+      <button class="j-close" onclick="cerrarJuego()" aria-label="Cerrar">✕</button>
+    </div>
+    <canvas id="jcv" width="680" height="220"></canvas>
+    <div class="j-hint">Tocá la pantalla o apretá <b>Espacio</b> / <b>↑</b> para saltar</div>
+  </div>
+</div>
 
 <script>
 /* =====================================================================
@@ -423,6 +451,8 @@ function buscar(e){
   e.preventDefault();
   const q = document.getElementById('q').value.trim();
   if(!q) return;
+  // easter egg: buscar "trex", "dino" o "dinosaurio" abre nuestro minijuego
+  if(/^(t[\- ]?rex|dino(saurio)?|corredor|runner)$/i.test(q)){ abrirJuego(); return; }
   let url;
   if(modo==='yt')      url='https://www.youtube.com/results?search_query='+encodeURIComponent(q);
   else if(modo==='img')url='https://www.google.com/search?tbm=isch&q='+encodeURIComponent(q);
@@ -537,6 +567,104 @@ function toggleTema(){
   pintarTopbar();
   go(location.hash.slice(1)||'inicio');
 })();
+
+/* --- 10) MINIJUEGO "Delta Runner" -------------------------------------
+   Un corredor sin fin: la Δ de Delta salta obstáculos. Personaje y
+   obstáculos propios (nada copiado). Mecánica: saltar para esquivar,
+   la velocidad sube de a poco, se guarda el récord. */
+const Juego = (function(){
+  let cv, ctx, raf, corriendo=false;
+  let jug, obst, suelo, vel, puntos, record=0, parpadeo=0;
+  try{ record = +localStorage.getItem('delta_record') || 0; }catch(e){}
+
+  function color(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  function reset(){
+    suelo = cv.height - 32;
+    jug = {x:70, y:suelo, w:30, h:30, vy:0, enSuelo:true};
+    obst = [];
+    vel = 5.2; puntos = 0; parpadeo = 0;
+  }
+  function saltar(){
+    if(!corriendo){ reset(); corriendo=true; loop(); return; }
+    if(jug.enSuelo){ jug.vy = -12.5; jug.enSuelo=false; }
+  }
+  function nuevoObst(){
+    const alto = 26 + Math.random()*26;
+    obst.push({x:cv.width+10, y:suelo+30, w:16+Math.random()*14, h:alto});
+  }
+  function loop(){
+    const ac=color('--accent'), ac2=color('--accent2'), fg=color('--ink'), mut=color('--muted');
+    ctx.clearRect(0,0,cv.width,cv.height);
+    // suelo
+    ctx.strokeStyle=mut; ctx.lineWidth=2; ctx.beginPath();
+    ctx.moveTo(0,suelo+30); ctx.lineTo(cv.width,suelo+30); ctx.stroke();
+    // gravedad
+    jug.vy += 0.7; jug.y += jug.vy;
+    if(jug.y>=suelo){ jug.y=suelo; jug.vy=0; jug.enSuelo=true; }
+    // dibujar jugador (triangulo Δ)
+    const g=ctx.createLinearGradient(jug.x,jug.y,jug.x+jug.w,jug.y+jug.h);
+    g.addColorStop(0,ac); g.addColorStop(1,ac2);
+    ctx.fillStyle=g; ctx.beginPath();
+    ctx.moveTo(jug.x+jug.w/2, jug.y); ctx.lineTo(jug.x+jug.w, jug.y+jug.h);
+    ctx.lineTo(jug.x, jug.y+jug.h); ctx.closePath(); ctx.fill();
+    // obstaculos
+    if(!obst.length || obst[obst.length-1].x < cv.width-160-Math.random()*120) nuevoObst();
+    ctx.fillStyle=fg;
+    for(const o of obst){
+      o.x -= vel;
+      ctx.fillRect(o.x, o.y-o.h, o.w, o.h);
+      // colision
+      if(jug.x < o.x+o.w && jug.x+jug.w > o.x && jug.y+jug.h > o.y-o.h){
+        return gameOver();
+      }
+    }
+    obst = obst.filter(o=>o.x+o.w>0);
+    // puntos y velocidad
+    puntos++; if(puntos%180===0) vel += 0.45;
+    ctx.fillStyle=mut; ctx.font="bold 15px Inter,sans-serif"; ctx.textAlign="right";
+    ctx.fillText("Récord "+String(record).padStart(5,'0'), cv.width-14, 24);
+    ctx.fillStyle=fg; ctx.fillText(String(puntos).padStart(5,'0'), cv.width-14, 44);
+    raf=requestAnimationFrame(loop);
+  }
+  function gameOver(){
+    corriendo=false; cancelAnimationFrame(raf);
+    if(puntos>record){ record=puntos; try{ localStorage.setItem('delta_record',record); }catch(e){} }
+    ctx.fillStyle=color('--ink'); ctx.textAlign="center";
+    ctx.font="bold 26px Sora,sans-serif"; ctx.fillText("¡Perdiste!", cv.width/2, cv.height/2-6);
+    ctx.font="15px Inter,sans-serif"; ctx.fillStyle=color('--muted');
+    ctx.fillText("Tocá o apretá Espacio para jugar de nuevo", cv.width/2, cv.height/2+22);
+  }
+  function pantallaInicio(){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.fillStyle=color('--muted'); ctx.textAlign="center";
+    ctx.font="bold 22px Sora,sans-serif";
+    ctx.fillText("△ Delta Runner", cv.width/2, cv.height/2-8);
+    ctx.font="15px Inter,sans-serif";
+    ctx.fillText("Tocá o apretá Espacio para empezar", cv.width/2, cv.height/2+20);
+  }
+  function abrir(){
+    const box=document.getElementById('juego'); box.hidden=false;
+    cv=document.getElementById('jcv'); ctx=cv.getContext('2d');
+    corriendo=false; reset(); pantallaInicio();
+  }
+  function cerrar(){
+    corriendo=false; cancelAnimationFrame(raf);
+    document.getElementById('juego').hidden=true;
+  }
+  // controles
+  addEventListener('keydown',e=>{
+    if(document.getElementById('juego').hidden) return;
+    if(e.code==='Space'||e.code==='ArrowUp'){ e.preventDefault(); saltar(); }
+    if(e.code==='Escape') cerrar();
+  });
+  document.addEventListener('pointerdown',e=>{
+    if(!document.getElementById('juego').hidden && e.target.id==='jcv') saltar();
+  });
+  return {abrir, cerrar};
+})();
+function abrirJuego(){ Juego.abrir(); }
+function cerrarJuego(){ Juego.cerrar(); }
 </script>
 </body>
 </html>
