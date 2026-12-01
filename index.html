@@ -796,7 +796,12 @@ const Juego = (function(){
   let nivel=0, dist=0, meta=0, vel=0, puntos=0;
   let jug, obst, parts, trail, fondo, t=0, spawnX=0;
   let agachado=false, sonidoOn=true, record=0, mejorSector=0, latido=0;
-  try{ record=+localStorage.getItem('delta_record')||0; mejorSector=+localStorage.getItem('delta_sector')||0; }catch(e){}
+  // --- estadísticas POR CUENTA: cada usuario tiene su propio récord y sector ---
+  function _uStats(){ try{ const u=JSON.parse(localStorage.getItem('delta_sesion')||'null'); return (u&&u.usuario)? u.usuario.toLowerCase() : 'invitado'; }catch(e){ return 'invitado'; } }
+  function cargarStats(){ const k=_uStats(); try{ record=+localStorage.getItem('delta_record_'+k)||0; mejorSector=+localStorage.getItem('delta_sector_'+k)||0; }catch(e){ record=0; mejorSector=0; } }
+  function guardarRecord(){ try{ localStorage.setItem('delta_record_'+_uStats(), record); }catch(e){} }
+  function guardarSector(){ try{ localStorage.setItem('delta_sector_'+_uStats(), mejorSector); }catch(e){} }
+  cargarStats();
 
   const GRAV=0.92, SALTO=-17;
 
@@ -882,13 +887,13 @@ const Juego = (function(){
   function morir(){
     estado='muerto'; beep(150,.3,'sawtooth');
     explotar(jug.x+16, jug.y-18, '#e05656');
-    if(puntos>record){ record=puntos; try{localStorage.setItem('delta_record',record);}catch(e){} }
+    if(puntos>record){ record=puntos; guardarRecord(); }
   }
   function sectorCompleto(){
     puntos += 400 + nivel*120;
-    if(nivel+1>mejorSector){ mejorSector=nivel+1; try{localStorage.setItem('delta_sector',mejorSector);}catch(e){} }
+    if(nivel+1>mejorSector){ mejorSector=nivel+1; guardarSector(); }
     beep(680,.12); setTimeout(()=>beep(900,.16),120);
-    if(nivel>=9){ estado='gano'; if(puntos>record){ record=puntos; try{localStorage.setItem('delta_record',record);}catch(e){} } }
+    if(nivel>=9){ estado='gano'; if(puntos>record){ record=puntos; guardarRecord(); } }
     else estado='sector';   // NO pasa solo: espera que toques para seguir
   }
 
@@ -964,6 +969,8 @@ const Juego = (function(){
     ctx.fillText("▶ Tocá SALTAR para JUGAR", cv.width/2, cv.height/2+82);
     ctx.fillStyle=col('--muted'); ctx.font="13px Inter,sans-serif";
     ctx.fillText("Mejor sector: "+mejorSector+"/10  ·  Récord: "+record+" pts", cv.width/2, cv.height/2+110);
+    ctx.fillStyle=col('--accent'); ctx.font="bold 13px Sora,sans-serif";
+    ctx.fillText("Jugando como: "+_uStats(), cv.width/2, cv.height/2+132);
   }
 
   function loop(){
@@ -1025,6 +1032,7 @@ const Juego = (function(){
   function abrir(){
     const box=document.getElementById('juego'); box.hidden=false;
     cv=document.getElementById('jcv'); ctx=cv.getContext('2d');
+    cargarStats();
     estado='inicio'; nivel=0; jug={x:92,y:suelo(),vy:0,enSuelo:true}; obst=[]; parts=[]; trail=[]; fondo=crearFondo();
     cancelAnimationFrame(raf); loop();
   }
@@ -1051,6 +1059,13 @@ const Juego = (function(){
   document.addEventListener('DOMContentLoaded',hook); hook();
 
   return {abrir, cerrar, sonido};
+})();
+/* --- aviso de autoría --- */
+(function(){
+  try{ console.log('%cProyecto Delta','color:#19e8a6;font-size:22px;font-weight:800');
+       console.log('%c© 2026 Andrés — Alpha SK Studios. Todos los derechos reservados.','color:#888;font-size:13px'); }catch(e){}
+  document.addEventListener('contextmenu', e=>e.preventDefault());
+  document.addEventListener('dragstart', e=>e.preventDefault());
 })();
 function abrirJuego(){ Juego.abrir(); }
 function cerrarJuego(){ Juego.cerrar(); }
