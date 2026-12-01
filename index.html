@@ -222,8 +222,8 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 
 /* --- minijuego Delta Runner --- */
 #juego{position:fixed; inset:0; z-index:50; display:grid; place-items:center;
-  padding:16px; background:rgba(3,8,7,.72); backdrop-filter:blur(8px); animation:fade .3s ease}
-.j-card{width:100%; max-width:720px; background:var(--bg2); border:1px solid var(--card-brd);
+  padding:12px; background:rgba(3,8,7,.5); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); animation:fade .3s ease}
+.j-card{width:min(97vw,1100px); background:var(--bg2); border:1px solid var(--card-brd);
   border-radius:22px; box-shadow:var(--shadow); padding:16px; animation:pop .35s ease}
 .j-top{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px}
 .j-title{font-family:'Sora'; font-weight:800; font-size:1.1rem;
@@ -235,6 +235,21 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 #jcv{width:100%; height:auto; display:block; border-radius:14px; background:var(--card);
   border:1px solid var(--card-brd); touch-action:manipulation; cursor:pointer}
 .j-hint{text-align:center; color:var(--muted); font-size:.82rem; margin-top:10px}
+.j-top-r{display:flex; align-items:center; gap:8px}
+.j-mini{border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer;
+  width:34px; height:34px; border-radius:10px; font-size:.95rem; transition:.2s}
+.j-mini:hover{border-color:var(--accent)}
+.j-ctrl{display:flex; gap:10px; margin-top:12px}
+.j-btn{flex:1; border:1px solid var(--card-brd); background:var(--card); color:var(--ink);
+  font-family:'Sora'; font-weight:700; font-size:1rem; padding:14px; border-radius:14px;
+  cursor:pointer; user-select:none; -webkit-user-select:none; touch-action:manipulation; transition:transform .1s}
+.j-btn:active{transform:scale(.96)}
+.j-btn-main{flex:1.6; background:linear-gradient(120deg,var(--accent),var(--accent2)); color:var(--accent-ink); border:0}
+
+/* --- sello de version (abajo a la izquierda, en todo Delta) --- */
+.version{position:fixed; z-index:15; left:max(12px,env(safe-area-inset-left,0)); bottom:max(10px,env(safe-area-inset-bottom,0));
+  font-family:'Sora'; font-size:.72rem; font-weight:600; color:var(--muted); opacity:.7; pointer-events:none; letter-spacing:.02em}
+.version b{color:var(--accent); font-weight:700}
 
 /* --- saludo dinamico --- */
 .saludo{color:var(--ink); font-size:.95rem; margin-top:8px; min-height:1.2em}
@@ -273,6 +288,8 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
   </div>
   <div class="top-actions" id="topActions"></div>
 </div>
+
+<div class="version">Proyecto Delta · <b>v1.0.0</b></div>
 
 <!-- ===== INICIO ===== -->
 <section class="view active" id="view-inicio">
@@ -380,11 +397,18 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 <div id="juego" hidden>
   <div class="j-card">
     <div class="j-top">
-      <span class="j-title">△ Delta Runner</span>
-      <button class="j-close" onclick="cerrarJuego()" aria-label="Cerrar">✕</button>
+      <span class="j-title">△ Delta Runner — El Núcleo</span>
+      <div class="j-top-r">
+        <button class="j-mini" id="jSound" onclick="Juego.sonido()" aria-label="Sonido" title="Sonido">🔊</button>
+        <button class="j-close" onclick="cerrarJuego()" aria-label="Cerrar">✕</button>
+      </div>
     </div>
-    <canvas id="jcv" width="680" height="220"></canvas>
-    <div class="j-hint">Tocá la pantalla o apretá <b>Espacio</b> / <b>↑</b> para saltar</div>
+    <canvas id="jcv" width="920" height="360"></canvas>
+    <div class="j-ctrl">
+      <button class="j-btn" id="jDuck" aria-label="Agacharse">⬇ Agacharse</button>
+      <button class="j-btn j-btn-main" id="jJump" aria-label="Saltar">⬆ Saltar</button>
+    </div>
+    <div class="j-hint">PC: <b>Espacio/↑</b> saltar · <b>↓</b> agacharse · <b>Esc</b> salir · Celu: botones de abajo</div>
   </div>
 </div>
 
@@ -678,96 +702,253 @@ function verFuerza(){
    Un corredor sin fin: la Δ de Delta salta obstáculos. Personaje y
    obstáculos propios (nada copiado). Mecánica: saltar para esquivar,
    la velocidad sube de a poco, se guarda el récord. */
+/* =====================================================================
+   DELTA RUNNER — "El Núcleo"  (minijuego con 10 sectores + lore)
+   ---------------------------------------------------------------------
+   HISTORIA (original): Deltita, una chispa de datos del buscador Delta,
+   corre a través de los 10 sectores de un Núcleo que se está apagando.
+   En cada sector reactiva un servidor caído; si recupera los 10, la red
+   de Delta revive. Rápido pero FINITO: 10 niveles y a casa.
+   ===================================================================== */
 const Juego = (function(){
-  let cv, ctx, raf, corriendo=false;
-  let jug, obst, suelo, vel, puntos, record=0, parpadeo=0;
-  try{ record = +localStorage.getItem('delta_record') || 0; }catch(e){}
+  let cv, ctx, raf;
+  let estado='inicio';        // inicio | corre | sector | gameover | victoria
+  let nivel=0, dist=0, meta=0, vel=0, puntos=0, vidas=3;
+  let jug, obst, parts, fondo, invul=0, spawn=0, t=0, bannerT=0;
+  let agachado=false, sonidoOn=true, record=0, mejorSector=0;
+  try{ record=+localStorage.getItem('delta_record')||0; mejorSector=+localStorage.getItem('delta_sector')||0; }catch(e){}
 
-  function color(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  // --- los 10 sectores: nombre + color temático ---
+  const SECTORES=[
+    {n:"Entrada del Núcleo", c:"#19e8a6"},
+    {n:"Archivos Perdidos",  c:"#28c7e8"},
+    {n:"Caché Roto",         c:"#e8a328"},
+    {n:"Zona de Cookies",    c:"#e86bd1"},
+    {n:"Cortafuegos",        c:"#e05656"},
+    {n:"Río de Datos",       c:"#3b82f6"},
+    {n:"Memoria Profunda",   c:"#a855f7"},
+    {n:"Sala de Servidores", c:"#10b981"},
+    {n:"El Kernel",          c:"#f59e0b"},
+    {n:"Corazón de Delta",   c:"#ff4d8d"},
+  ];
+  // frases de lore: intro + una por sector reactivado
+  const LORE=[
+    "El Núcleo de Delta se apaga. Deltita corre para reactivarlo.",
+    "Sector 1 en línea. Los archivos perdidos laten en la oscuridad...",
+    "Caché limpio. Los recuerdos rotos vuelven a tener forma.",
+    "Las cookies ya no muerden. Deltita se adentra más y más.",
+    "Cortafuegos superado. El calor queda atrás.",
+    "Cruzaste el río de datos sin ahogarte. Impresionante.",
+    "La memoria profunda recuerda tu nombre ahora.",
+    "Los servidores zumban otra vez. Casi lo lográs.",
+    "El Kernel despierta. Un paso más para salvar la red.",
+    "Llegaste al Corazón de Delta. Todo depende de este tramo.",
+  ];
+  const GANAR="¡La red de Delta revivió! Deltita lo logró. Sos leyenda.";
 
-  function reset(){
-    suelo = cv.height - 32;
-    jug = {x:70, y:suelo, w:30, h:30, vy:0, enSuelo:true};
-    obst = [];
-    vel = 5.2; puntos = 0; parpadeo = 0;
+  function col(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function suelo(){ return cv.height-34; }
+
+  // --- sonido simple con WebAudio (sin archivos) ---
+  let actx;
+  function beep(freq, dur, tipo){
+    if(!sonidoOn) return;
+    try{
+      actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+      const o=actx.createOscillator(), g=actx.createGain();
+      o.type=tipo||'square'; o.frequency.value=freq;
+      o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(.08, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+dur);
+      o.start(); o.stop(actx.currentTime+dur);
+    }catch(e){}
   }
+
+  function iniciarNivel(n){
+    nivel=n; dist=0;
+    meta = 2400 + n*520;                 // cada sector es un poco más largo
+    vel  = 5.0 + n*0.75;                 // y más rápido
+    obst=[]; parts=[]; spawn=0; invul=60; agachado=false;
+    jug={x:74, y:suelo(), vy:0, enSuelo:true};
+    fondo = crearFondo();
+    estado='corre';
+  }
+  function crearFondo(){
+    const a=[]; for(let i=0;i<26;i++) a.push({x:Math.random()*cv.width, y:Math.random()*(cv.height-60), z:0.3+Math.random()*0.9, s:1+Math.random()*2});
+    return a;
+  }
+  function empezar(){ puntos=0; vidas=3; iniciarNivel(0); loop(); }
+
   function saltar(){
-    if(!corriendo){ reset(); corriendo=true; loop(); return; }
-    if(jug.enSuelo){ jug.vy = -12.5; jug.enSuelo=false; }
+    if(estado==='inicio'||estado==='gameover'||estado==='victoria'){ empezar(); return; }
+    if(estado==='sector'){ iniciarNivel(nivel+1); return; }
+    if(estado==='corre' && jug.enSuelo){ jug.vy=-13; jug.enSuelo=false; beep(520,.09); }
   }
+  function duck(v){ if(estado==='corre') agachado=v; }
+
   function nuevoObst(){
-    const alto = 26 + Math.random()*26;
-    obst.push({x:cv.width+10, y:suelo+30, w:16+Math.random()*14, h:alto});
+    const s=suelo();
+    // a partir del sector 3 aparecen drones voladores (hay que agacharse)
+    const puedeVolar = nivel>=2 && Math.random()<0.35;
+    if(puedeVolar){
+      obst.push({tipo:'dron', x:cv.width+20, y:s-46, w:34, h:20});
+    }else{
+      const h=24+Math.random()*(28+nivel*2);
+      obst.push({tipo:'bloque', x:cv.width+20, y:s-h, w:16+Math.random()*16, h:h});
+    }
   }
-  function loop(){
-    const ac=color('--accent'), ac2=color('--accent2'), fg=color('--ink'), mut=color('--muted');
-    ctx.clearRect(0,0,cv.width,cv.height);
-    // suelo
-    ctx.strokeStyle=mut; ctx.lineWidth=2; ctx.beginPath();
-    ctx.moveTo(0,suelo+30); ctx.lineTo(cv.width,suelo+30); ctx.stroke();
-    // gravedad
-    jug.vy += 0.7; jug.y += jug.vy;
-    if(jug.y>=suelo){ jug.y=suelo; jug.vy=0; jug.enSuelo=true; }
-    // dibujar jugador (triangulo Δ)
-    const g=ctx.createLinearGradient(jug.x,jug.y,jug.x+jug.w,jug.y+jug.h);
-    g.addColorStop(0,ac); g.addColorStop(1,ac2);
+  function explotar(x,y,c){ for(let i=0;i<16;i++) parts.push({x,y,vx:(Math.random()-.5)*6,vy:(Math.random()-.5)*6,vida:30,c}); }
+
+  function golpe(){
+    vidas--; invul=90; beep(140,.25,'sawtooth');
+    explotar(jug.x+15, jug.y-15, '#e05656');
+    if(vidas<=0){ estado='gameover';
+      if(puntos>record){ record=puntos; try{localStorage.setItem('delta_record',record);}catch(e){} }
+    }
+  }
+  function sectorCompleto(){
+    puntos += 500 + nivel*100;
+    if(nivel+1>mejorSector){ mejorSector=nivel+1; try{localStorage.setItem('delta_sector',mejorSector);}catch(e){} }
+    beep(660,.12); setTimeout(()=>beep(880,.16),120);
+    if(nivel>=9){ estado='victoria';
+      if(puntos>record){ record=puntos; try{localStorage.setItem('delta_record',record);}catch(e){} }
+    }else{ estado='sector'; bannerT=0; }
+  }
+
+  // ---------- dibujo ----------
+  function pintarDeltita(x,y,ag){
+    const c=SECTORES[nivel].c, s=ag?20:30, h=ag?18:30;
+    const g=ctx.createLinearGradient(x,y-h,x+s,y);
+    g.addColorStop(0,c); g.addColorStop(1,'#ffffff');
     ctx.fillStyle=g; ctx.beginPath();
-    ctx.moveTo(jug.x+jug.w/2, jug.y); ctx.lineTo(jug.x+jug.w, jug.y+jug.h);
-    ctx.lineTo(jug.x, jug.y+jug.h); ctx.closePath(); ctx.fill();
-    // obstaculos
-    if(!obst.length || obst[obst.length-1].x < cv.width-160-Math.random()*120) nuevoObst();
-    ctx.fillStyle=fg;
+    ctx.moveTo(x+s/2,y-h); ctx.lineTo(x+s,y); ctx.lineTo(x,y); ctx.closePath(); ctx.fill();
+    // ojitos
+    ctx.fillStyle='#04120d';
+    ctx.fillRect(x+s/2-5, y-h*0.45, 3, 4); ctx.fillRect(x+s/2+2, y-h*0.45, 3, 4);
+  }
+  function hud(){
+    const fg=col('--ink'), mut=col('--muted');
+    ctx.textAlign='left'; ctx.fillStyle=fg; ctx.font="bold 14px Sora,sans-serif";
+    ctx.fillText("Sector "+(nivel+1)+"/10 · "+SECTORES[nivel].n, 14, 22);
+    // vidas (corazones)
+    ctx.textAlign='left'; ctx.font="14px Inter,sans-serif";
+    ctx.fillText("♥".repeat(Math.max(vidas,0))+"♡".repeat(Math.max(3-vidas,0)), 14, 42);
+    // puntos / record
+    ctx.textAlign='right'; ctx.fillStyle=mut;
+    ctx.fillText("Récord "+String(record).padStart(5,'0'), cv.width-14, 22);
+    ctx.fillStyle=fg; ctx.fillText("Puntos "+String(puntos).padStart(5,'0'), cv.width-14, 42);
+    // barra de progreso del sector
+    const bw=cv.width-28, p=Math.min(dist/meta,1);
+    ctx.fillStyle=col('--line'); ctx.fillRect(14, cv.height-14, bw, 6);
+    ctx.fillStyle=SECTORES[nivel].c; ctx.fillRect(14, cv.height-14, bw*p, 6);
+  }
+  function pintarFondoYSuelo(){
+    const c=SECTORES[nivel].c;
+    ctx.clearRect(0,0,cv.width,cv.height);
+    // tinte del sector
+    ctx.fillStyle=c+'14'; ctx.fillRect(0,0,cv.width,cv.height);
+    // estrellas/datos con parallax
+    ctx.fillStyle=c+'66';
+    for(const f of fondo){ if(estado==='corre'){ f.x-=vel*f.z*0.4; if(f.x<0){f.x=cv.width; f.y=Math.random()*(cv.height-60);} } ctx.fillRect(f.x,f.y,f.s,f.s); }
+    // suelo
+    const s=suelo();
+    ctx.strokeStyle=col('--muted'); ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,s); ctx.lineTo(cv.width,s); ctx.stroke();
+    ctx.fillStyle=c+'55';
+    for(let i=0;i<cv.width;i+=24){ const o=(t*vel)%24; ctx.fillRect(i-o, s+4, 10, 2); }
+  }
+  function cartel(tit, sub, sub2){
+    ctx.textAlign='center';
+    ctx.fillStyle=col('--ink'); ctx.font="bold 24px Sora,sans-serif";
+    ctx.fillText(tit, cv.width/2, cv.height/2-14);
+    ctx.fillStyle=col('--muted'); ctx.font="14px Inter,sans-serif";
+    if(sub) ctx.fillText(sub, cv.width/2, cv.height/2+12);
+    if(sub2) ctx.fillText(sub2, cv.width/2, cv.height/2+34);
+  }
+
+  function loop(){
+    t++;
+    pintarFondoYSuelo();
+    const s=suelo();
+
+    if(estado==='corre'){
+      dist+=vel; puntos++;
+      // fisica del jugador
+      jug.vy+=0.7; jug.y+=jug.vy;
+      if(jug.y>=s){ jug.y=s; jug.vy=0; jug.enSuelo=true; }
+      // spawn de obstaculos (más seguido en sectores altos)
+      spawn-=vel;
+      if(spawn<=0){ nuevoObst(); spawn = 200 + Math.random()*160 - nivel*8; }
+      // mover y chocar
+      const jx=jug.x, jw=agachado?20:30, jtop=agachado?jug.y-18:jug.y-30;
+      for(const o of obst){
+        o.x-=vel;
+        if(invul<=0 && jx< o.x+o.w && jx+jw> o.x && jug.y> o.y && jtop < o.y+o.h) golpe();
+      }
+      obst=obst.filter(o=>o.x+o.w>0);
+      if(invul>0) invul--;
+      if(dist>=meta) sectorCompleto();
+    }
+
+    // dibujar obstaculos
     for(const o of obst){
-      o.x -= vel;
-      ctx.fillRect(o.x, o.y-o.h, o.w, o.h);
-      // colision
-      if(jug.x < o.x+o.w && jug.x+jug.w > o.x && jug.y+jug.h > o.y-o.h){
-        return gameOver();
+      const c=SECTORES[nivel].c;
+      if(o.tipo==='dron'){
+        ctx.fillStyle=c; ctx.beginPath();
+        ctx.moveTo(o.x+o.w/2,o.y); ctx.lineTo(o.x+o.w,o.y+o.h/2); ctx.lineTo(o.x+o.w/2,o.y+o.h); ctx.lineTo(o.x,o.y+o.h/2); ctx.closePath(); ctx.fill();
+      }else{
+        const g=ctx.createLinearGradient(o.x,o.y,o.x,o.y+o.h); g.addColorStop(0,c); g.addColorStop(1,col('--ink'));
+        ctx.fillStyle=g; ctx.fillRect(o.x,o.y,o.w,o.h);
       }
     }
-    obst = obst.filter(o=>o.x+o.w>0);
-    // puntos y velocidad
-    puntos++; if(puntos%180===0) vel += 0.45;
-    ctx.fillStyle=mut; ctx.font="bold 15px Inter,sans-serif"; ctx.textAlign="right";
-    ctx.fillText("Récord "+String(record).padStart(5,'0'), cv.width-14, 24);
-    ctx.fillStyle=fg; ctx.fillText(String(puntos).padStart(5,'0'), cv.width-14, 44);
+    // particulas
+    for(const p of parts){ p.x+=p.vx; p.y+=p.vy; p.vida--; ctx.globalAlpha=Math.max(p.vida/30,0); ctx.fillStyle=p.c; ctx.fillRect(p.x,p.y,3,3); ctx.globalAlpha=1; }
+    parts=parts.filter(p=>p.vida>0);
+    // jugador (parpadea si invulnerable)
+    if(!(invul>0 && Math.floor(t/4)%2) && (estado==='corre'||estado==='sector')) pintarDeltita(jug.x, jug.y, agachado);
+
+    hud();
+
+    if(estado==='sector'){ bannerT++;
+      cartel("✓ "+SECTORES[nivel].n, LORE[nivel+1]||'', "Tocá Saltar para seguir →");
+    }
+    if(estado==='gameover') cartel("Se apagó el Núcleo", "Llegaste al sector "+(nivel+1)+" · "+puntos+" pts", "Tocá Saltar para reintentar");
+    if(estado==='victoria') cartel("★ ¡GANASTE! ★", GANAR, "Puntos: "+puntos+" — Tocá para jugar de nuevo");
+    if(estado==='inicio') cartel("△ Delta Runner", LORE[0], "Tocá Saltar para empezar");
+
     raf=requestAnimationFrame(loop);
   }
-  function gameOver(){
-    corriendo=false; cancelAnimationFrame(raf);
-    if(puntos>record){ record=puntos; try{ localStorage.setItem('delta_record',record); }catch(e){} }
-    ctx.fillStyle=color('--ink'); ctx.textAlign="center";
-    ctx.font="bold 26px Sora,sans-serif"; ctx.fillText("¡Perdiste!", cv.width/2, cv.height/2-6);
-    ctx.font="15px Inter,sans-serif"; ctx.fillStyle=color('--muted');
-    ctx.fillText("Tocá o apretá Espacio para jugar de nuevo", cv.width/2, cv.height/2+22);
-  }
-  function pantallaInicio(){
-    ctx.clearRect(0,0,cv.width,cv.height);
-    ctx.fillStyle=color('--muted'); ctx.textAlign="center";
-    ctx.font="bold 22px Sora,sans-serif";
-    ctx.fillText("△ Delta Runner", cv.width/2, cv.height/2-8);
-    ctx.font="15px Inter,sans-serif";
-    ctx.fillText("Tocá o apretá Espacio para empezar", cv.width/2, cv.height/2+20);
-  }
+
   function abrir(){
     const box=document.getElementById('juego'); box.hidden=false;
     cv=document.getElementById('jcv'); ctx=cv.getContext('2d');
-    corriendo=false; reset(); pantallaInicio();
+    estado='inicio'; nivel=0; jug={x:74,y:suelo(),vy:0,enSuelo:true}; obst=[]; parts=[]; fondo=crearFondo();
+    cancelAnimationFrame(raf); loop();
   }
-  function cerrar(){
-    corriendo=false; cancelAnimationFrame(raf);
-    document.getElementById('juego').hidden=true;
-  }
-  // controles
+  function cerrar(){ cancelAnimationFrame(raf); document.getElementById('juego').hidden=true; }
+  function sonido(){ sonidoOn=!sonidoOn; const b=document.getElementById('jSound'); if(b) b.textContent=sonidoOn?'🔊':'🔇'; }
+
+  // ---------- controles ----------
   addEventListener('keydown',e=>{
     if(document.getElementById('juego').hidden) return;
     if(e.code==='Space'||e.code==='ArrowUp'){ e.preventDefault(); saltar(); }
+    if(e.code==='ArrowDown'){ e.preventDefault(); duck(true); }
     if(e.code==='Escape') cerrar();
   });
-  document.addEventListener('pointerdown',e=>{
-    if(!document.getElementById('juego').hidden && e.target.id==='jcv') saltar();
-  });
-  return {abrir, cerrar};
+  addEventListener('keyup',e=>{ if(e.code==='ArrowDown') duck(false); });
+  function hook(){
+    const j=document.getElementById('jJump'), d=document.getElementById('jDuck');
+    const tap=(el,fn)=>{ if(!el)return; el.addEventListener('pointerdown',ev=>{ev.preventDefault();fn();}); };
+    tap(j,saltar);
+    if(d){ d.addEventListener('pointerdown',ev=>{ev.preventDefault();duck(true);});
+           ['pointerup','pointerleave','pointercancel'].forEach(e=>d.addEventListener(e,()=>duck(false))); }
+    const c=document.getElementById('jcv'); if(c) c.addEventListener('pointerdown',ev=>{ev.preventDefault();saltar();});
+    // tocar el fondo borroso (fuera de la tarjeta) = salir
+    const box=document.getElementById('juego');
+    if(box) box.addEventListener('pointerdown',ev=>{ if(ev.target===box) cerrar(); });
+  }
+  document.addEventListener('DOMContentLoaded',hook); hook();
+
+  return {abrir, cerrar, sonido};
 })();
 function abrirJuego(){ Juego.abrir(); }
 function cerrarJuego(){ Juego.cerrar(); }
