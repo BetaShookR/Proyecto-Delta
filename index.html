@@ -405,7 +405,7 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
         <button class="j-close" onclick="cerrarJuego()" aria-label="Cerrar">✕</button>
       </div>
     </div>
-    <canvas id="jcv" width="920" height="360"></canvas>
+    <canvas id="jcv" width="1000" height="500"></canvas>
     <div class="j-ctrl">
       <button class="j-btn" id="jDuck" aria-label="Agacharse">⬇ Agacharse</button>
       <button class="j-btn j-btn-main" id="jJump" aria-label="Saltar">⬆ Saltar</button>
@@ -418,6 +418,21 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 /* =====================================================================
    PROYECTO DELTA — logica (JavaScript basico, bien comentado)
    ===================================================================== */
+
+/* --- 0) SEMILLA de aleatoriedad por pestaña ---------------------------
+   Guardamos una semilla en sessionStorage: así, al RECARGAR la misma
+   pestaña, los fondos (aurora y juego) se ven IGUAL; y al abrir una
+   pestaña NUEVA, la semilla es otra y los fondos cambian. */
+const _SEED = (function(){
+  try{
+    let s = sessionStorage.getItem('delta_seed');
+    if(!s){ s = String(((Date.now() ^ (Math.random()*1e9)) >>> 0) || 1); sessionStorage.setItem('delta_seed', s); }
+    return (+s) >>> 0 || 1;
+  }catch(e){ return 2463534242; }
+})();
+let _rs = _SEED;
+function _srand(off){ _rs = (_SEED + (off||0)*2654435761) >>> 0 || 1; }
+function rnd(){ _rs^=_rs<<13; _rs^=_rs>>>17; _rs^=_rs<<5; _rs>>>=0; return _rs/4294967296; }
 
 /* --- 1) BASE DE DATOS de cuentas ---------------------------------------
    Guardamos las cuentas en el navegador (localStorage). Vienen unas
@@ -440,21 +455,28 @@ async function hashear(texto){
   return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 
-let BASE = []; // aca viven todas las cuentas ya con la clave hasheada
+let BASE = []; // aca viven todas las cuentas ya con la clave hasheada (modo local)
+let BACKEND = false; // true si hay servidor de cuentas en la nube (Cloudflare)
 
 async function cargarBase(){
-  // 1. arrancamos de las cuentas de prueba (siempre existen)
+  // 1. arrancamos de las cuentas de prueba (siempre existen, modo local)
   BASE = [];
   for(const c of CUENTAS_INICIALES){
     BASE.push({usuario:c.usuario, correo:c.correo, hash: await hashear(c.clave)});
   }
-  // 2. sumamos las cuentas que el usuario haya registrado antes
+  // 2. sumamos las cuentas que el usuario haya registrado antes (modo local)
   try{
     const guardadas = JSON.parse(localStorage.getItem('delta_cuentas') || '[]');
     for(const g of guardadas){
       if(!BASE.some(x=>x.usuario===g.usuario)) BASE.push(g);
     }
   }catch(e){}
+  // 3. ¿hay servidor de cuentas en la nube? Si lo hay, lo usamos; si no, seguimos local.
+  try{
+    const r = await fetch('/api/ping', {cache:'no-store'});
+    const d = await r.json();
+    BACKEND = !!(d && d.ok);
+  }catch(e){ BACKEND = false; }
 }
 
 function guardarNuevas(){
@@ -581,7 +603,18 @@ async function login(e){
   const dato = document.getElementById('lUser').value.trim().toLowerCase();
   const clave= document.getElementById('lPass').value;
   if(!dato || !clave){ mostrar('loginMsg','err','Completá usuario y contraseña.'); return; }
-  // buscamos la cuenta por usuario o por correo
+  // --- si hay servidor en la nube, entramos por ahí ---
+  if(BACKEND){
+    try{
+      const r = await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({dato,clave})});
+      const d = await r.json();
+      if(!d.ok){ mostrar('loginMsg','err',d.error||'No se pudo iniciar sesión.'); return; }
+      localStorage.setItem('delta_sesion', JSON.stringify({usuario:d.usuario, correo:d.correo}));
+      mostrar('loginMsg','ok','¡Hola de nuevo, '+d.usuario+'! Entrando…');
+      pintarTopbar(); saludoHora(); setTimeout(()=>go('inicio'),700); return;
+    }catch(e){ /* si el server falla, seguimos con el modo local */ }
+  }
+  // --- modo local (sin servidor) ---
   const cuenta = BASE.find(c=>c.usuario.toLowerCase()===dato || c.correo.toLowerCase()===dato);
   if(!cuenta){ mostrar('loginMsg','err','Esa cuenta no existe.'); return; }
   const hash = await hashear(clave);
@@ -605,8 +638,19 @@ async function registrar(e){
   if(!mail.includes('@')){ mostrar('regMsg','err','Poné un correo válido.'); return; }
   if(p1.length<4){ mostrar('regMsg','err','La contraseña necesita al menos 4 caracteres.'); return; }
   if(p1!==p2){ mostrar('regMsg','err','Las contraseñas no coinciden.'); return; }
+  // --- si hay servidor en la nube, registramos ahí ---
+  if(BACKEND){
+    try{
+      const r = await fetch('/api/registro',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({usuario:u,correo:mail,clave:p1})});
+      const d = await r.json();
+      if(!d.ok){ mostrar('regMsg','err',d.error||'No se pudo crear la cuenta.'); return; }
+      localStorage.setItem('delta_sesion', JSON.stringify({usuario:d.usuario, correo:d.correo}));
+      mostrar('regMsg','ok','¡Cuenta creada! Bienvenido/a a Delta, '+d.usuario+'.');
+      pintarTopbar(); saludoHora(); setTimeout(()=>go('inicio'),800); return;
+    }catch(e){ /* si el server falla, seguimos con el modo local */ }
+  }
+  // --- modo local (sin servidor) ---
   if(BASE.some(c=>c.usuario.toLowerCase()===u.toLowerCase())){ mostrar('regMsg','err','Ese usuario ya existe.'); return; }
-  // creamos la cuenta
   const nueva = {usuario:u, correo:mail, hash: await hashear(p1)};
   BASE.push(nueva); guardarNuevas();
   localStorage.setItem('delta_sesion', JSON.stringify({usuario:u, correo:mail}));
@@ -637,11 +681,13 @@ function toggleTema(){
     cv.style.width=innerWidth+'px'; cv.style.height=innerHeight+'px'; }
   function init(){
     blobs=[];
+    if(typeof _srand==='function') _srand(0);          // misma semilla => mismo fondo al recargar
+    const r=(typeof rnd==='function')?rnd:Math.random;
     const cols=[color('--accent'), color('--accent2'), color('--accent')];
     for(let i=0;i<5;i++){
-      blobs.push({ x:Math.random()*W, y:Math.random()*H,
-        r:(180+Math.random()*220)*devicePixelRatio,
-        dx:(Math.random()-.5)*.25*devicePixelRatio, dy:(Math.random()-.5)*.25*devicePixelRatio,
+      blobs.push({ x:r()*W, y:r()*H,
+        r:(180+r()*220)*devicePixelRatio,
+        dx:(r()-.5)*.25*devicePixelRatio, dy:(r()-.5)*.25*devicePixelRatio,
         c:cols[i%cols.length] });
     }
   }
@@ -714,11 +760,13 @@ function verFuerza(){
    ===================================================================== */
 const Juego = (function(){
   let cv, ctx, raf;
-  let estado='inicio';        // inicio | corre | sector | gameover | victoria
-  let nivel=0, dist=0, meta=0, vel=0, puntos=0, vidas=3;
-  let jug, obst, parts, fondo, invul=0, spawn=0, t=0, bannerT=0;
-  let agachado=false, sonidoOn=true, record=0, mejorSector=0;
+  let estado='inicio';        // inicio | corre | sector | muerto | gano
+  let nivel=0, dist=0, meta=0, vel=0, puntos=0;
+  let jug, obst, parts, trail, fondo, t=0, spawnX=0;
+  let agachado=false, sonidoOn=true, record=0, mejorSector=0, latido=0;
   try{ record=+localStorage.getItem('delta_record')||0; mejorSector=+localStorage.getItem('delta_sector')||0; }catch(e){}
+
+  const GRAV=0.92, SALTO=-17;
 
   // --- los 10 sectores: nombre + color temático ---
   const SECTORES=[
@@ -733,189 +781,211 @@ const Juego = (function(){
     {n:"El Kernel",          c:"#f59e0b"},
     {n:"Corazón de Delta",   c:"#ff4d8d"},
   ];
-  // frases de lore: intro + una por sector reactivado
   const LORE=[
     "El Núcleo de Delta se apaga. Deltita corre para reactivarlo.",
-    "Sector 1 en línea. Los archivos perdidos laten en la oscuridad...",
-    "Caché limpio. Los recuerdos rotos vuelven a tener forma.",
-    "Las cookies ya no muerden. Deltita se adentra más y más.",
+    "Sector 1 en línea. Los archivos perdidos vuelven a latir.",
+    "Caché limpio. Los recuerdos rotos recuperan su forma.",
+    "Las cookies ya no muerden. Deltita se adentra más.",
     "Cortafuegos superado. El calor queda atrás.",
     "Cruzaste el río de datos sin ahogarte. Impresionante.",
-    "La memoria profunda recuerda tu nombre ahora.",
+    "La memoria profunda ya recuerda tu nombre.",
     "Los servidores zumban otra vez. Casi lo lográs.",
     "El Kernel despierta. Un paso más para salvar la red.",
     "Llegaste al Corazón de Delta. Todo depende de este tramo.",
   ];
-  const GANAR="¡La red de Delta revivió! Deltita lo logró. Sos leyenda.";
+  const GANAR="¡La red de Delta revivió! Deltita lo logró. Sos una leyenda.";
 
   function col(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
-  function suelo(){ return cv.height-34; }
+  function suelo(){ return cv.height-58; }
 
-  // --- sonido simple con WebAudio (sin archivos) ---
+  // --- sonido con WebAudio (sin archivos) ---
   let actx;
-  function beep(freq, dur, tipo){
+  function beep(freq,dur,tipo){
     if(!sonidoOn) return;
     try{
-      actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+      actx=actx||new (window.AudioContext||window.webkitAudioContext)();
       const o=actx.createOscillator(), g=actx.createGain();
-      o.type=tipo||'square'; o.frequency.value=freq;
-      o.connect(g); g.connect(actx.destination);
-      g.gain.setValueAtTime(.08, actx.currentTime);
-      g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+dur);
+      o.type=tipo||'square'; o.frequency.value=freq; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(.07,actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+dur);
       o.start(); o.stop(actx.currentTime+dur);
     }catch(e){}
   }
 
+  // --- config de cada nivel: ARRANCA LENTO y sube de a poco ---
   function iniciarNivel(n){
     nivel=n; dist=0;
-    meta = 2400 + n*520;                 // cada sector es un poco más largo
-    vel  = 5.0 + n*0.75;                 // y más rápido
-    obst=[]; parts=[]; spawn=0; invul=60; agachado=false;
-    jug={x:74, y:suelo(), vy:0, enSuelo:true};
+    meta = 2600 + n*280;          // largo del sector
+    vel  = 3.3 + n*0.30;          // velocidad (lenta al principio)
+    obst=[]; parts=[]; trail=[]; agachado=false; spawnX=cv.width*0.6;
+    jug={x:92, y:suelo(), vy:0, enSuelo:true};
     fondo = crearFondo();
     estado='corre';
   }
+  // fondo con semilla: IGUAL al recargar, DISTINTO en pestaña nueva
   function crearFondo(){
-    const a=[]; for(let i=0;i<26;i++) a.push({x:Math.random()*cv.width, y:Math.random()*(cv.height-60), z:0.3+Math.random()*0.9, s:1+Math.random()*2});
+    if(typeof _srand==='function') _srand(100+nivel);
+    const r=(typeof rnd==='function')?rnd:Math.random;
+    const a=[]; for(let i=0;i<40;i++) a.push({x:r()*cv.width, y:r()*(cv.height-150), z:0.25+r()*0.9, s:1+r()*2.4});
     return a;
   }
-  function empezar(){ puntos=0; vidas=3; iniciarNivel(0); loop(); }
+  function empezar(){ puntos=0; iniciarNivel(0); }
 
   function saltar(){
-    if(estado==='inicio'||estado==='gameover'||estado==='victoria'){ empezar(); return; }
+    if(estado==='inicio'||estado==='muerto'||estado==='gano'){ empezar(); return; }
     if(estado==='sector'){ iniciarNivel(nivel+1); return; }
-    if(estado==='corre' && jug.enSuelo){ jug.vy=-13; jug.enSuelo=false; beep(520,.09); }
+    if(estado==='corre' && jug.enSuelo){ jug.vy=SALTO; jug.enSuelo=false; beep(540,.09); }
   }
   function duck(v){ if(estado==='corre') agachado=v; }
 
   function nuevoObst(){
     const s=suelo();
-    // a partir del sector 3 aparecen drones voladores (hay que agacharse)
-    const puedeVolar = nivel>=2 && Math.random()<0.35;
-    if(puedeVolar){
-      obst.push({tipo:'dron', x:cv.width+20, y:s-46, w:34, h:20});
-    }else{
-      const h=24+Math.random()*(28+nivel*2);
-      obst.push({tipo:'bloque', x:cv.width+20, y:s-h, w:16+Math.random()*16, h:h});
-    }
+    const dron = nivel>=2 && Math.random() < (0.20+nivel*0.025);
+    if(dron) obst.push({tipo:'dron', x:cv.width+50, y:s-46, w:42, h:22});
+    else { const h=30+Math.random()*(24+nivel*3); obst.push({tipo:'bloque', x:cv.width+50, y:s-h, w:24+Math.random()*16, h:h}); }
   }
-  function explotar(x,y,c){ for(let i=0;i<16;i++) parts.push({x,y,vx:(Math.random()-.5)*6,vy:(Math.random()-.5)*6,vida:30,c}); }
+  function explotar(x,y,c){ for(let i=0;i<24;i++) parts.push({x,y,vx:(Math.random()-.5)*9,vy:(Math.random()-.5)*9,vida:36,c}); }
 
-  function golpe(){
-    vidas--; invul=90; beep(140,.25,'sawtooth');
-    explotar(jug.x+15, jug.y-15, '#e05656');
-    if(vidas<=0){ estado='gameover';
-      if(puntos>record){ record=puntos; try{localStorage.setItem('delta_record',record);}catch(e){} }
-    }
+  // --- UNA sola vida: chocar = game over ---
+  function morir(){
+    estado='muerto'; beep(150,.3,'sawtooth');
+    explotar(jug.x+16, jug.y-18, '#e05656');
+    if(puntos>record){ record=puntos; try{localStorage.setItem('delta_record',record);}catch(e){} }
   }
   function sectorCompleto(){
-    puntos += 500 + nivel*100;
+    puntos += 400 + nivel*120;
     if(nivel+1>mejorSector){ mejorSector=nivel+1; try{localStorage.setItem('delta_sector',mejorSector);}catch(e){} }
-    beep(660,.12); setTimeout(()=>beep(880,.16),120);
-    if(nivel>=9){ estado='victoria';
-      if(puntos>record){ record=puntos; try{localStorage.setItem('delta_record',record);}catch(e){} }
-    }else{ estado='sector'; bannerT=0; }
+    beep(680,.12); setTimeout(()=>beep(900,.16),120);
+    if(nivel>=9){ estado='gano'; if(puntos>record){ record=puntos; try{localStorage.setItem('delta_record',record);}catch(e){} } }
+    else estado='sector';   // NO pasa solo: espera que toques para seguir
   }
 
   // ---------- dibujo ----------
   function pintarDeltita(x,y,ag){
-    const c=SECTORES[nivel].c, s=ag?20:30, h=ag?18:30;
-    const g=ctx.createLinearGradient(x,y-h,x+s,y);
-    g.addColorStop(0,c); g.addColorStop(1,'#ffffff');
+    const c=SECTORES[nivel].c, w=34, h=ag?22:40, yb=y;
+    // estela
+    const g=ctx.createLinearGradient(x,yb-h,x+w,yb);
+    g.addColorStop(0,'#ffffff'); g.addColorStop(1,c);
     ctx.fillStyle=g; ctx.beginPath();
-    ctx.moveTo(x+s/2,y-h); ctx.lineTo(x+s,y); ctx.lineTo(x,y); ctx.closePath(); ctx.fill();
-    // ojitos
+    ctx.moveTo(x+w/2, yb-h); ctx.lineTo(x+w, yb); ctx.lineTo(x, yb); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle=c; ctx.lineWidth=2; ctx.stroke();
+    // ojos
     ctx.fillStyle='#04120d';
-    ctx.fillRect(x+s/2-5, y-h*0.45, 3, 4); ctx.fillRect(x+s/2+2, y-h*0.45, 3, 4);
+    ctx.fillRect(x+w/2-6, yb-h*0.42, 4, 5); ctx.fillRect(x+w/2+2, yb-h*0.42, 4, 5);
   }
   function hud(){
-    const fg=col('--ink'), mut=col('--muted');
-    ctx.textAlign='left'; ctx.fillStyle=fg; ctx.font="bold 14px Sora,sans-serif";
-    ctx.fillText("Sector "+(nivel+1)+"/10 · "+SECTORES[nivel].n, 14, 22);
-    // vidas (corazones)
-    ctx.textAlign='left'; ctx.font="14px Inter,sans-serif";
-    ctx.fillText("♥".repeat(Math.max(vidas,0))+"♡".repeat(Math.max(3-vidas,0)), 14, 42);
-    // puntos / record
-    ctx.textAlign='right'; ctx.fillStyle=mut;
-    ctx.fillText("Récord "+String(record).padStart(5,'0'), cv.width-14, 22);
-    ctx.fillStyle=fg; ctx.fillText("Puntos "+String(puntos).padStart(5,'0'), cv.width-14, 42);
+    const fg=col('--ink'), mut=col('--muted'), c=SECTORES[nivel].c;
+    ctx.textAlign='left'; ctx.fillStyle=fg; ctx.font="bold 18px Sora,sans-serif";
+    ctx.fillText("Sector "+(nivel+1)+"/10", 18, 30);
+    ctx.fillStyle=c; ctx.font="bold 15px Sora,sans-serif";
+    ctx.fillText(SECTORES[nivel].n, 18, 52);
+    ctx.textAlign='right'; ctx.fillStyle=mut; ctx.font="14px Inter,sans-serif";
+    ctx.fillText("Récord "+String(record).padStart(5,'0'), cv.width-18, 30);
+    ctx.fillStyle=fg; ctx.font="bold 15px Sora,sans-serif";
+    ctx.fillText(String(puntos).padStart(5,'0')+" pts", cv.width-18, 52);
     // barra de progreso del sector
-    const bw=cv.width-28, p=Math.min(dist/meta,1);
-    ctx.fillStyle=col('--line'); ctx.fillRect(14, cv.height-14, bw, 6);
-    ctx.fillStyle=SECTORES[nivel].c; ctx.fillRect(14, cv.height-14, bw*p, 6);
+    const bw=cv.width-36, p=Math.min(dist/meta,1);
+    ctx.fillStyle=col('--line'); ctx.fillRect(18, cv.height-18, bw, 7);
+    ctx.fillStyle=c; ctx.fillRect(18, cv.height-18, bw*p, 7);
   }
   function pintarFondoYSuelo(){
-    const c=SECTORES[nivel].c;
-    ctx.clearRect(0,0,cv.width,cv.height);
-    // tinte del sector
-    ctx.fillStyle=c+'14'; ctx.fillRect(0,0,cv.width,cv.height);
+    const c=SECTORES[nivel].c, s=suelo();
+    // degradé del sector
+    const g=ctx.createLinearGradient(0,0,0,cv.height);
+    g.addColorStop(0, c+'22'); g.addColorStop(1, col('--bg'));
+    ctx.fillStyle=g; ctx.fillRect(0,0,cv.width,cv.height);
     // estrellas/datos con parallax
     ctx.fillStyle=c+'66';
-    for(const f of fondo){ if(estado==='corre'){ f.x-=vel*f.z*0.4; if(f.x<0){f.x=cv.width; f.y=Math.random()*(cv.height-60);} } ctx.fillRect(f.x,f.y,f.s,f.s); }
-    // suelo
-    const s=suelo();
-    ctx.strokeStyle=col('--muted'); ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,s); ctx.lineTo(cv.width,s); ctx.stroke();
+    for(const f of fondo){ if(estado==='corre'){ f.x-=vel*f.z*0.5; if(f.x<-4){ f.x=cv.width+4; } } ctx.fillRect(f.x,f.y,f.s,f.s); }
+    // piso (banda)
+    ctx.fillStyle=c+'1e'; ctx.fillRect(0,s,cv.width,cv.height-s);
+    ctx.strokeStyle=c; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,s); ctx.lineTo(cv.width,s); ctx.stroke();
     ctx.fillStyle=c+'55';
-    for(let i=0;i<cv.width;i+=24){ const o=(t*vel)%24; ctx.fillRect(i-o, s+4, 10, 2); }
+    for(let i=0;i<cv.width;i+=28){ const o=(t*vel)%28; ctx.fillRect(i-o, s+8, 14, 3); }
   }
-  function cartel(tit, sub, sub2){
-    ctx.textAlign='center';
-    ctx.fillStyle=col('--ink'); ctx.font="bold 24px Sora,sans-serif";
-    ctx.fillText(tit, cv.width/2, cv.height/2-14);
-    ctx.fillStyle=col('--muted'); ctx.font="14px Inter,sans-serif";
+  function panel(){
+    ctx.fillStyle='rgba(3,8,7,.55)'; ctx.fillRect(0,0,cv.width,cv.height);
+  }
+  function cartel(tit, sub, sub2, colorTit){
+    panel(); ctx.textAlign='center';
+    ctx.fillStyle=colorTit||col('--ink'); ctx.font="800 42px Sora,sans-serif";
+    ctx.fillText(tit, cv.width/2, cv.height/2-24);
+    ctx.fillStyle='#cfe'; ctx.font="17px Inter,sans-serif";
     if(sub) ctx.fillText(sub, cv.width/2, cv.height/2+12);
-    if(sub2) ctx.fillText(sub2, cv.width/2, cv.height/2+34);
+    ctx.fillStyle=col('--accent'); ctx.font="bold 16px Sora,sans-serif";
+    if(sub2) ctx.fillText(sub2, cv.width/2, cv.height/2+46);
+  }
+  function cartelInicio(){
+    panel(); ctx.textAlign='center';
+    // titulo
+    const g=ctx.createLinearGradient(cv.width/2-180,0,cv.width/2+180,0);
+    g.addColorStop(0,'#19e8a6'); g.addColorStop(1,'#28c7e8');
+    ctx.fillStyle=g; ctx.font="800 56px Sora,sans-serif";
+    ctx.fillText("△ DELTA RUNNER", cv.width/2, cv.height/2-50);
+    ctx.fillStyle='#bfe'; ctx.font="16px Inter,sans-serif";
+    ctx.fillText("El Núcleo de Delta se apaga. Sos Deltita, una chispa de datos:", cv.width/2, cv.height/2-14);
+    ctx.fillText("reactivá los 10 sectores y salvá la red. ¡Una sola vida!", cv.width/2, cv.height/2+10);
+    ctx.fillStyle=col('--muted'); ctx.font="14px Inter,sans-serif";
+    ctx.fillText("Saltar: Espacio/↑ o botón  ·  Agacharse: ↓ o botón  ·  Salir: Esc o tocá afuera", cv.width/2, cv.height/2+40);
+    // boton jugar
+    ctx.fillStyle=col('--accent'); ctx.font="800 22px Sora,sans-serif";
+    ctx.fillText("▶ Tocá SALTAR para JUGAR", cv.width/2, cv.height/2+82);
+    ctx.fillStyle=col('--muted'); ctx.font="13px Inter,sans-serif";
+    ctx.fillText("Mejor sector: "+mejorSector+"/10  ·  Récord: "+record+" pts", cv.width/2, cv.height/2+110);
   }
 
   function loop(){
-    t++;
+    t++; latido=(latido+0.05)%(Math.PI*2);
     pintarFondoYSuelo();
     const s=suelo();
 
     if(estado==='corre'){
       dist+=vel; puntos++;
-      // fisica del jugador
-      jug.vy+=0.7; jug.y+=jug.vy;
+      jug.vy+=GRAV; jug.y+=jug.vy;
       if(jug.y>=s){ jug.y=s; jug.vy=0; jug.enSuelo=true; }
-      // spawn de obstaculos (más seguido en sectores altos)
-      spawn-=vel;
-      if(spawn<=0){ nuevoObst(); spawn = 200 + Math.random()*160 - nivel*8; }
-      // mover y chocar
-      const jx=jug.x, jw=agachado?20:30, jtop=agachado?jug.y-18:jug.y-30;
+      if(t%2===0) trail.push({x:jug.x+10, y:jug.y-14, vida:14});
+      // spawn por distancia (justo y esquivable)
+      spawnX-=vel;
+      if(spawnX<=0){ nuevoObst(); spawnX = (430 - nivel*14) + Math.random()*170; }
+      // colision con hitbox perdonador
+      const padX=7, jx=jug.x+padX, jw=(agachado?30:34)-padX*2;
+      const jtop = agachado? jug.y-22 : jug.y-40;
       for(const o of obst){
         o.x-=vel;
-        if(invul<=0 && jx< o.x+o.w && jx+jw> o.x && jug.y> o.y && jtop < o.y+o.h) golpe();
+        if(jx < o.x+o.w-4 && jx+jw > o.x+4 && jtop < o.y+o.h-2 && jug.y > o.y+2){ morir(); break; }
       }
       obst=obst.filter(o=>o.x+o.w>0);
-      if(invul>0) invul--;
       if(dist>=meta) sectorCompleto();
     }
 
-    // dibujar obstaculos
+    // estela
+    for(const tr of trail){ tr.vida--; ctx.globalAlpha=Math.max(tr.vida/14*0.5,0); ctx.fillStyle=SECTORES[nivel].c; ctx.fillRect(tr.x,tr.y,7,7); ctx.globalAlpha=1; }
+    trail=trail.filter(tr=>tr.vida>0);
+    // obstaculos
+    const c=SECTORES[nivel].c;
     for(const o of obst){
-      const c=SECTORES[nivel].c;
       if(o.tipo==='dron'){
         ctx.fillStyle=c; ctx.beginPath();
         ctx.moveTo(o.x+o.w/2,o.y); ctx.lineTo(o.x+o.w,o.y+o.h/2); ctx.lineTo(o.x+o.w/2,o.y+o.h); ctx.lineTo(o.x,o.y+o.h/2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle='#fff'; ctx.fillRect(o.x+o.w/2-2,o.y+o.h/2-2,4,4);
       }else{
-        const g=ctx.createLinearGradient(o.x,o.y,o.x,o.y+o.h); g.addColorStop(0,c); g.addColorStop(1,col('--ink'));
+        const g=ctx.createLinearGradient(o.x,o.y,o.x,o.y+o.h); g.addColorStop(0,c); g.addColorStop(1,col('--bg'));
         ctx.fillStyle=g; ctx.fillRect(o.x,o.y,o.w,o.h);
+        ctx.strokeStyle=c; ctx.lineWidth=1.5; ctx.strokeRect(o.x,o.y,o.w,o.h);
       }
     }
     // particulas
-    for(const p of parts){ p.x+=p.vx; p.y+=p.vy; p.vida--; ctx.globalAlpha=Math.max(p.vida/30,0); ctx.fillStyle=p.c; ctx.fillRect(p.x,p.y,3,3); ctx.globalAlpha=1; }
+    for(const p of parts){ p.x+=p.vx; p.y+=p.vy; p.vy+=0.2; p.vida--; ctx.globalAlpha=Math.max(p.vida/36,0); ctx.fillStyle=p.c; ctx.fillRect(p.x,p.y,4,4); ctx.globalAlpha=1; }
     parts=parts.filter(p=>p.vida>0);
-    // jugador (parpadea si invulnerable)
-    if(!(invul>0 && Math.floor(t/4)%2) && (estado==='corre'||estado==='sector')) pintarDeltita(jug.x, jug.y, agachado);
+    // jugador
+    if(estado==='corre'||estado==='sector') pintarDeltita(jug.x, jug.y, agachado);
 
     hud();
 
-    if(estado==='sector'){ bannerT++;
-      cartel("✓ "+SECTORES[nivel].n, LORE[nivel+1]||'', "Tocá Saltar para seguir →");
-    }
-    if(estado==='gameover') cartel("Se apagó el Núcleo", "Llegaste al sector "+(nivel+1)+" · "+puntos+" pts", "Tocá Saltar para reintentar");
-    if(estado==='victoria') cartel("★ ¡GANASTE! ★", GANAR, "Puntos: "+puntos+" — Tocá para jugar de nuevo");
-    if(estado==='inicio') cartel("△ Delta Runner", LORE[0], "Tocá Saltar para empezar");
+    if(estado==='inicio') cartelInicio();
+    if(estado==='sector') cartel("SECTOR "+(nivel+1)+" ✓", LORE[nivel+1]||'', "▶ Tocá SALTAR para el siguiente", SECTORES[nivel].c);
+    if(estado==='muerto') cartel("GAME OVER", "Caíste en el sector "+(nivel+1)+" con "+puntos+" pts", "▶ Tocá SALTAR para reintentar", '#e05656');
+    if(estado==='gano')   cartel("★ ¡GANASTE! ★", GANAR, "▶ "+puntos+" pts · Tocá SALTAR para jugar de nuevo", '#ffd84d');
 
     raf=requestAnimationFrame(loop);
   }
@@ -923,7 +993,7 @@ const Juego = (function(){
   function abrir(){
     const box=document.getElementById('juego'); box.hidden=false;
     cv=document.getElementById('jcv'); ctx=cv.getContext('2d');
-    estado='inicio'; nivel=0; jug={x:74,y:suelo(),vy:0,enSuelo:true}; obst=[]; parts=[]; fondo=crearFondo();
+    estado='inicio'; nivel=0; jug={x:92,y:suelo(),vy:0,enSuelo:true}; obst=[]; parts=[]; trail=[]; fondo=crearFondo();
     cancelAnimationFrame(raf); loop();
   }
   function cerrar(){ cancelAnimationFrame(raf); document.getElementById('juego').hidden=true; }
@@ -939,12 +1009,10 @@ const Juego = (function(){
   addEventListener('keyup',e=>{ if(e.code==='ArrowDown') duck(false); });
   function hook(){
     const j=document.getElementById('jJump'), d=document.getElementById('jDuck');
-    const tap=(el,fn)=>{ if(!el)return; el.addEventListener('pointerdown',ev=>{ev.preventDefault();fn();}); };
-    tap(j,saltar);
+    if(j) j.addEventListener('pointerdown',ev=>{ev.preventDefault();saltar();});
     if(d){ d.addEventListener('pointerdown',ev=>{ev.preventDefault();duck(true);});
            ['pointerup','pointerleave','pointercancel'].forEach(e=>d.addEventListener(e,()=>duck(false))); }
     const c=document.getElementById('jcv'); if(c) c.addEventListener('pointerdown',ev=>{ev.preventDefault();saltar();});
-    // tocar el fondo borroso (fuera de la tarjeta) = salir
     const box=document.getElementById('juego');
     if(box) box.addEventListener('pointerdown',ev=>{ if(ev.target===box) cerrar(); });
   }

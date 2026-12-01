@@ -24,3 +24,10 @@ HTML, CSS y JavaScript puro. Sin librerías externas (solo las fuentes de Google
 
 ---
 Alpha SK Studios · 2026
+
+## Servidor de cuentas (opcional, Cloudflare)
+La página funciona sola con guardado local. Para cuentas reales en la nube:
+1. Cloudflare → Workers & Pages → KV → **Create namespace** llamado `delta_cuentas`.
+2. En el proyecto Pages `proyecto-delta` → **Settings → Functions → KV namespace bindings** → Add:
+   - Variable name: `CUENTAS`  ·  KV namespace: `delta_cuentas`
+3. Redeploy. Listo: registro e inicio de sesión quedan en el servidor (`/functions/api/`).
