@@ -641,7 +641,7 @@ async function login(e){
       const r = await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({dato,clave})});
       const d = await r.json();
       if(!d.ok){ mostrar('loginMsg','err',d.error||'No se pudo iniciar sesión.'); return; }
-      localStorage.setItem('delta_sesion', JSON.stringify({usuario:d.usuario, correo:d.correo}));
+      localStorage.setItem('delta_sesion', JSON.stringify({usuario:d.usuario, correo:d.correo, token:d.token}));
       mostrar('loginMsg','ok','¡Hola de nuevo, '+d.usuario+'! Entrando…');
       pintarTopbar(); saludoHora(); setTimeout(()=>go('inicio'),700); return;
     }catch(e){ /* si el server falla, seguimos con el modo local */ }
@@ -676,7 +676,7 @@ async function registrar(e){
       const r = await fetch('/api/registro',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({usuario:u,correo:mail,clave:p1})});
       const d = await r.json();
       if(!d.ok){ mostrar('regMsg','err',d.error||'No se pudo crear la cuenta.'); return; }
-      localStorage.setItem('delta_sesion', JSON.stringify({usuario:d.usuario, correo:d.correo}));
+      localStorage.setItem('delta_sesion', JSON.stringify({usuario:d.usuario, correo:d.correo, token:d.token}));
       mostrar('regMsg','ok','¡Cuenta creada! Bienvenido/a a Delta, '+d.usuario+'.');
       pintarTopbar(); saludoHora(); setTimeout(()=>go('inicio'),800); return;
     }catch(e){ /* si el server falla, seguimos con el modo local */ }
@@ -798,9 +798,20 @@ const Juego = (function(){
   let agachado=false, sonidoOn=true, record=0, mejorSector=0, latido=0;
   // --- estadísticas POR CUENTA: cada usuario tiene su propio récord y sector ---
   function _uStats(){ try{ const u=JSON.parse(localStorage.getItem('delta_sesion')||'null'); return (u&&u.usuario)? u.usuario.toLowerCase() : 'invitado'; }catch(e){ return 'invitado'; } }
-  function cargarStats(){ const k=_uStats(); try{ record=+localStorage.getItem('delta_record_'+k)||0; mejorSector=+localStorage.getItem('delta_sector_'+k)||0; }catch(e){ record=0; mejorSector=0; } }
-  function guardarRecord(){ try{ localStorage.setItem('delta_record_'+_uStats(), record); }catch(e){} }
-  function guardarSector(){ try{ localStorage.setItem('delta_sector_'+_uStats(), mejorSector); }catch(e){} }
+  function _tok(){ try{ const u=JSON.parse(localStorage.getItem('delta_sesion')||'null'); return u&&u.token; }catch(e){ return null; } }
+  function cargarStats(){
+    const k=_uStats(); try{ record=+localStorage.getItem('delta_record_'+k)||0; mejorSector=+localStorage.getItem('delta_sector_'+k)||0; }catch(e){ record=0; mejorSector=0; }
+    // si hay servidor, traemos el récord guardado en la nube para esta cuenta
+    if(BACKEND && _tok()) fetch('/api/stats',{headers:{authorization:'Bearer '+_tok()}}).then(r=>r.json()).then(d=>{
+      if(d.ok){ record=Math.max(record,d.record||0); mejorSector=Math.max(mejorSector,d.sector||0); }
+    }).catch(()=>{});
+  }
+  function subirStats(){
+    if(BACKEND && _tok()) fetch('/api/stats',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+_tok()},
+      body:JSON.stringify({record, sector:mejorSector})}).catch(()=>{});
+  }
+  function guardarRecord(){ try{ localStorage.setItem('delta_record_'+_uStats(), record); }catch(e){} subirStats(); }
+  function guardarSector(){ try{ localStorage.setItem('delta_sector_'+_uStats(), mejorSector); }catch(e){} subirStats(); }
   cargarStats();
 
   const GRAV=0.92, SALTO=-17;

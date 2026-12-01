@@ -1,0 +1,9 @@
+{
+  "name": "proyecto-delta",
+  "main": "_worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "kv_namespaces": [
+    { "binding": "CUENTAS", "id": "PEGAR_ID_DEL_KV" }
+  ]
+}
