@@ -235,6 +235,31 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 #jcv{width:100%; height:auto; display:block; border-radius:14px; background:var(--card);
   border:1px solid var(--card-brd); touch-action:manipulation; cursor:pointer}
 .j-hint{text-align:center; color:var(--muted); font-size:.82rem; margin-top:10px}
+
+/* --- saludo dinamico --- */
+.saludo{color:var(--ink); font-size:.95rem; margin-top:8px; min-height:1.2em}
+.saludo b{color:var(--accent)}
+
+/* --- historial de busquedas --- */
+.historial{display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center; max-width:640px}
+.chip{display:inline-flex; align-items:center; gap:6px; background:var(--card); border:1px solid var(--card-brd);
+  color:var(--ink); border-radius:999px; padding:6px 12px; font-size:.82rem; cursor:pointer; transition:.2s; backdrop-filter:blur(10px)}
+.chip:hover{border-color:var(--accent); transform:translateY(-2px)}
+.chip .x{color:var(--muted); font-weight:700}
+.chip .x:hover{color:#e05656}
+.hist-clear{background:none; border:0; color:var(--muted); font-size:.8rem; cursor:pointer; text-decoration:underline}
+.hist-clear:hover{color:var(--accent)}
+
+/* --- campo de contraseña con ojito --- */
+.pass-wrap{position:relative}
+.pass-wrap input{padding-right:44px!important}
+.ojo{position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:0;
+  color:var(--muted); cursor:pointer; padding:4px; font-size:1.05rem; line-height:1}
+.ojo:hover{color:var(--accent)}
+/* medidor de fuerza */
+.fuerza{height:6px; border-radius:999px; background:var(--line); margin-top:8px; overflow:hidden}
+.fuerza i{display:block; height:100%; width:0; border-radius:999px; transition:.3s}
+.fuerza-txt{font-size:.76rem; color:var(--muted); margin-top:5px}
 </style>
 
 <canvas id="aurora"></canvas>
@@ -258,6 +283,7 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
         <h1><span class="d">Delta</span></h1>
       </div>
       <div class="tagline">BUSCÁ · DESCUBRÍ · CONECTÁ</div>
+      <div class="saludo" id="saludo"></div>
     </div>
 
     <div class="searchzone">
@@ -268,7 +294,8 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
       </div>
       <form class="searchbar" onsubmit="buscar(event)">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="q" placeholder="Buscá lo que quieras en Delta…" autocomplete="off" autofocus>
+        <input id="q" list="sugs" placeholder="Buscá lo que quieras en Delta…" autocomplete="off" autofocus>
+        <datalist id="sugs"></datalist>
         <button class="go" type="submit" aria-label="Buscar">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </button>
@@ -276,6 +303,7 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
       <div class="lucky">
         <button class="ghost" type="button" onclick="suerte()">✨ Me siento con suerte</button>
       </div>
+      <div class="historial" id="historial"></div>
     </div>
 
     <div class="shortcuts">
@@ -327,8 +355,20 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
       <form onsubmit="registrar(event)">
         <div class="field"><label>Nombre de usuario</label><input id="rUser" placeholder="tu_usuario" autocomplete="username"></div>
         <div class="field"><label>Correo</label><input id="rMail" type="email" placeholder="vos@correo.com" autocomplete="email"></div>
-        <div class="field"><label>Contraseña</label><input id="rPass" type="password" placeholder="mínimo 4 caracteres" autocomplete="new-password"></div>
-        <div class="field"><label>Repetir contraseña</label><input id="rPass2" type="password" placeholder="repetila" autocomplete="new-password"></div>
+        <div class="field"><label>Contraseña</label>
+          <div class="pass-wrap">
+            <input id="rPass" type="password" placeholder="mínimo 4 caracteres" autocomplete="new-password" oninput="verFuerza()">
+            <button type="button" class="ojo" onclick="verPass('rPass',this)" aria-label="Ver contraseña">👁️</button>
+          </div>
+          <div class="fuerza"><i id="fuerzaBar"></i></div>
+          <div class="fuerza-txt" id="fuerzaTxt"></div>
+        </div>
+        <div class="field"><label>Repetir contraseña</label>
+          <div class="pass-wrap">
+            <input id="rPass2" type="password" placeholder="repetila" autocomplete="new-password">
+            <button type="button" class="ojo" onclick="verPass('rPass2',this)" aria-label="Ver contraseña">👁️</button>
+          </div>
+        </div>
         <button class="submit" type="submit">Registrarme</button>
       </form>
       <div class="swap">¿Ya tenés cuenta? <a onclick="go('login')">Iniciá sesión</a></div>
@@ -453,11 +493,51 @@ function buscar(e){
   if(!q) return;
   // easter egg: buscar "trex", "dino" o "dinosaurio" abre nuestro minijuego
   if(/^(t[\- ]?rex|dino(saurio)?|corredor|runner)$/i.test(q)){ abrirJuego(); return; }
+  guardarHist(q);
   let url;
   if(modo==='yt')      url='https://www.youtube.com/results?search_query='+encodeURIComponent(q);
   else if(modo==='img')url='https://www.google.com/search?tbm=isch&q='+encodeURIComponent(q);
   else                 url='https://www.google.com/search?q='+encodeURIComponent(q);
   window.open(url,'_blank');
+}
+
+/* --- historial de busquedas (se guarda en el navegador) --- */
+function histLista(){ try{ return JSON.parse(localStorage.getItem('delta_hist')||'[]'); }catch(e){ return []; } }
+function guardarHist(q){
+  let h = histLista().filter(x=>x.toLowerCase()!==q.toLowerCase());
+  h.unshift(q); h = h.slice(0,8);               // guardo las ultimas 8
+  try{ localStorage.setItem('delta_hist', JSON.stringify(h)); }catch(e){}
+  pintarHist(); pintarSugs();
+}
+function borrarHist(q){
+  const h = histLista().filter(x=>x!==q);
+  try{ localStorage.setItem('delta_hist', JSON.stringify(h)); }catch(e){}
+  pintarHist(); pintarSugs();
+}
+function limpiarHist(){ try{ localStorage.removeItem('delta_hist'); }catch(e){} pintarHist(); pintarSugs(); }
+function buscarDe(q){ document.getElementById('q').value=q; buscar(new Event('submit')); }
+function pintarHist(){
+  const cont=document.getElementById('historial'); if(!cont) return;
+  const h=histLista();
+  if(!h.length){ cont.innerHTML=''; return; }
+  cont.innerHTML = '<span style="color:var(--muted);font-size:.8rem">Recientes:</span>' +
+    h.map(q=>`<span class="chip" onclick="buscarDe('${q.replace(/'/g,"\\'")}')">${q.replace(/</g,'&lt;')} <span class="x" onclick="event.stopPropagation();borrarHist('${q.replace(/'/g,"\\'")}')">✕</span></span>`).join('') +
+    '<button class="hist-clear" onclick="limpiarHist()">Borrar todo</button>';
+}
+function pintarSugs(){
+  const dl=document.getElementById('sugs'); if(!dl) return;
+  const fijas=['noticias','clima','traductor','juegos','música','programación','alpha sk studios'];
+  const todo=[...new Set([...histLista(), ...fijas])];
+  dl.innerHTML = todo.map(s=>`<option value="${s.replace(/"/g,'')}">`).join('');
+}
+
+/* --- saludo segun la hora --- */
+function saludoHora(){
+  const el=document.getElementById('saludo'); if(!el) return;
+  const h=new Date().getHours();
+  const txt = h<6?'Buenas noches':h<13?'Buen día':h<20?'Buenas tardes':'Buenas noches';
+  const u=usuarioActual();
+  el.innerHTML = u ? `${txt}, <b>${u.usuario}</b> 👋` : `${txt} 👋`;
 }
 function suerte(){
   const sitios=['https://www.youtube.com','https://www.wikipedia.org','https://github.com','https://www.twitch.tv'];
@@ -562,9 +642,35 @@ function toggleTema(){
 })();
 
 /* --- 9) ARRANQUE ------------------------------------------------------ */
+/* --- ver/ocultar contraseña (ojito) --- */
+function verPass(id, btn){
+  const inp=document.getElementById(id);
+  const ver = inp.type==='password';
+  inp.type = ver?'text':'password';
+  btn.textContent = ver?'🙈':'👁️';
+}
+/* --- medidor de fuerza de la contraseña --- */
+function verFuerza(){
+  const p=document.getElementById('rPass').value;
+  const bar=document.getElementById('fuerzaBar'), txt=document.getElementById('fuerzaTxt');
+  let n=0;
+  if(p.length>=4) n++;
+  if(p.length>=8) n++;
+  if(/[A-Z]/.test(p) && /[a-z]/.test(p)) n++;
+  if(/[0-9]/.test(p)) n++;
+  if(/[^A-Za-z0-9]/.test(p)) n++;
+  const niveles=[['',''],['Muy débil','#e05656'],['Débil','#e8a328'],['Aceptable','#e8d028'],['Fuerte','#19e8a6'],['Muy fuerte','#07b784']];
+  const [t,c]=niveles[Math.min(n,5)];
+  bar.style.width = (n*20)+'%'; bar.style.background=c||'transparent';
+  txt.textContent = p?('Seguridad: '+t):'';
+}
+
 (async function(){
   await cargarBase();
   pintarTopbar();
+  saludoHora();
+  pintarHist();
+  pintarSugs();
   go(location.hash.slice(1)||'inicio');
 })();
 
