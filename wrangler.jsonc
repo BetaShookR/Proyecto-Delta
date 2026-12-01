@@ -4,6 +4,6 @@
   "compatibility_date": "2025-09-01",
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "kv_namespaces": [
-    { "binding": "CUENTAS", "id": "PEGAR_ID_DEL_KV" }
+    { "binding": "CUENTAS", "id": "2cf615f4a59d4080b10417b9fbb77025" }
   ]
 }
