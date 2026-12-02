@@ -724,6 +724,8 @@ function toggleTema(){
     }
   }
   function draw(){
+    const _j=document.getElementById('juego'), _c=document.getElementById('creditos');
+    if((_j&&!_j.hidden)||(_c&&!_c.hidden)){ requestAnimationFrame(draw); return; }   // pausa mientras hay ventana encima
     const dark = getComputedStyle(document.body).backgroundColor;
     ctx.clearRect(0,0,W,H);
     ctx.globalCompositeOperation='lighter';
@@ -843,7 +845,8 @@ const Juego = (function(){
   ];
   const GANAR="¡La red de Delta revivió! Deltita lo logró. Sos una leyenda.";
 
-  function col(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  let _cc={}, _ccT=-1;
+  function col(v){ const k=Math.floor(t/45); if(k!==_ccT){ _cc={}; _ccT=k; } return _cc[v]||(_cc[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim()); }
   function suelo(){ return cv.height-58; }
 
   // --- sonido con WebAudio (sin archivos) ---
@@ -887,11 +890,18 @@ const Juego = (function(){
   }
   function duck(v){ if(estado==='corre') agachado=v; }
 
+  // Cada obstáculo se puede pasar SOLO de una forma y siempre hay espacio para el siguiente:
+  //  bloque -> saltás · dron bajo -> te agachás · dron alto -> te quedás abajo (si saltás, chocás)
   function nuevoObst(){
     const s=suelo();
-    const dron = nivel>=1 && Math.random() < (0.20+nivel*0.025);
-    if(dron) obst.push({tipo:'dron', x:cv.width+50, y:s-46, w:42, h:22});
-    else { const h=30+Math.random()*(24+nivel*3); obst.push({tipo:'bloque', x:cv.width+50, y:s-h, w:24+Math.random()*16, h:h}); }
+    const pDron = nivel>=1 ? Math.min(0.16+nivel*0.03, 0.42) : 0;
+    if(Math.random() < pDron){
+      if(Math.random() < 0.5) obst.push({tipo:'dron', x:cv.width+50, y:s-46, w:42, h:22});            // bajo
+      else { const base=56+Math.random()*92; obst.push({tipo:'dron', x:cv.width+50, y:s-base-22, w:42, h:22}); } // alto
+    } else {
+      const h=30+Math.random()*(24+nivel*3);
+      obst.push({tipo:'bloque', x:cv.width+50, y:s-h, w:24+Math.random()*16, h:h});
+    }
   }
   function explotar(x,y,c){ for(let i=0;i<24;i++) parts.push({x,y,vx:(Math.random()-.5)*9,vy:(Math.random()-.5)*9,vida:36,c}); }
 
@@ -1000,7 +1010,7 @@ const Juego = (function(){
       if(t%2===0) trail.push({x:jug.x+10, y:jug.y-14, vida:14});
       // spawn por distancia (justo y esquivable)
       spawnX-=vel;
-      if(spawnX<=0){ nuevoObst(); spawnX = vel*(52 + Math.random()*(44 - nivel*2.5)); }   // más obstáculos, siempre saltables
+      if(spawnX<=0){ nuevoObst(); spawnX = vel*(60 + Math.random()*(40 - nivel*2.2)); }   // más obstáculos, siempre posibles
       // colision con hitbox perdonador
       const padX=7, jx=jug.x+padX, jw=(agachado?30:34)-padX*2;
       const jtop = agachado? jug.y-22 : jug.y-40;
