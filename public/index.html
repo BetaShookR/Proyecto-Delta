@@ -255,6 +255,14 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 .version:hover{opacity:1; transform:translateY(-1px)}
 .version b{color:var(--accent); font-weight:700}
 
+/* --- juego a pantalla casi completa --- */
+#juego{place-items:stretch; padding:max(8px,env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+.j-card{width:100%; height:100%; min-height:0; display:flex; flex-direction:column; padding:10px; border-radius:18px}
+#jcv{flex:1 1 0; min-height:0; width:100%; height:auto; touch-action:none}
+#juego, #juego *{-webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none}
+#juego button:focus:not(:focus-visible){outline:none}
+@media (max-width:700px){ .j-hint{display:none} .j-ctrl{margin-top:8px} .j-btn{padding:16px} }
+
 /* --- easter egg: agradecimiento al profe --- */
 #creditos{position:fixed; inset:0; z-index:60; display:grid; place-items:center; padding:16px;
   background:rgba(3,8,7,.55); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); animation:fade .3s ease}
@@ -1053,9 +1061,21 @@ const Juego = (function(){
     raf=requestAnimationFrame(loop);
   }
 
+  // el lienzo se adapta al tamaño de la ventana (siempre se ven al menos 760x520 unidades)
+  function ajustarTam(){
+    const w=cv.clientWidth, h=cv.clientHeight; if(!w||!h) return;
+    const sc=Math.min(h/520, w/760), nw=Math.round(w/sc), nh=Math.round(h/sc);
+    if(nw===cv.width && nh===cv.height) return;
+    const viejo=suelo(); cv.width=nw; cv.height=nh; const d=suelo()-viejo;
+    if(jug) jug.y+=d; if(obst) for(const o of obst) o.y+=d;
+    fondo=crearFondo();
+  }
+  addEventListener('resize',()=>{ if(cv && !document.getElementById('juego').hidden) ajustarTam(); });
   function abrir(){
     const box=document.getElementById('juego'); box.hidden=false;
     cv=document.getElementById('jcv'); ctx=cv.getContext('2d');
+    if(document.activeElement) document.activeElement.blur();   // que no quede el buscador con el teclado abierto
+    ajustarTam();
     cargarStats();
     estado='inicio'; nivel=0; jug={x:92,y:suelo(),vy:0,enSuelo:true}; obst=[]; parts=[]; trail=[]; fondo=crearFondo();
     cancelAnimationFrame(raf); loop();
@@ -1078,7 +1098,7 @@ const Juego = (function(){
            ['pointerup','pointerleave','pointercancel'].forEach(e=>d.addEventListener(e,()=>duck(false))); }
     const c=document.getElementById('jcv'); if(c) c.addEventListener('pointerdown',ev=>{ev.preventDefault();saltar();});
     const box=document.getElementById('juego');
-    if(box) box.addEventListener('pointerdown',ev=>{ if(ev.target===box) cerrar(); });
+    if(box) box.addEventListener('click',ev=>{ if(ev.target===box) cerrar(); });
   }
   document.addEventListener('DOMContentLoaded',hook); hook();
 
@@ -1097,7 +1117,7 @@ function cerrarJuego(){ Juego.cerrar(); }
 /* --- easter egg: agradecimiento al profe (se abre tocando la versión) --- */
 function abrirCreditos(){ document.getElementById('creditos').hidden=false; }
 function cerrarCreditos(){ document.getElementById('creditos').hidden=true; }
-document.addEventListener('pointerdown',e=>{ const c=document.getElementById('creditos'); if(c && !c.hidden && e.target===c) cerrarCreditos(); });
+document.addEventListener('click',e=>{ const c=document.getElementById('creditos'); if(c && !c.hidden && e.target===c) cerrarCreditos(); });
 </script>
 </body>
 </html>
