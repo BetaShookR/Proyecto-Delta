@@ -793,7 +793,7 @@ function verFuerza(){
 const Juego = (function(){
   let cv, ctx, raf;
   let estado='inicio';        // inicio | corre | sector | muerto | gano
-  let nivel=0, dist=0, meta=0, vel=0, puntos=0;
+  let nivel=0, dist=0, meta=0, vel=0, puntos=0, puntosNivel=0;
   let jug, obst, parts, trail, fondo, t=0, spawnX=0;
   let agachado=false, sonidoOn=true, record=0, mejorSector=0, latido=0;
   // --- estadísticas POR CUENTA: cada usuario tiene su propio récord y sector ---
@@ -862,9 +862,9 @@ const Juego = (function(){
 
   // --- config de cada nivel: ARRANCA LENTO y sube de a poco ---
   function iniciarNivel(n){
-    nivel=n; dist=0;
-    meta = 2600 + n*280;          // largo del sector
-    vel  = 3.3 + n*0.30;          // velocidad (lenta al principio)
+    nivel=n; dist=0; puntosNivel=puntos;
+    meta = 4600 + n*600;          // largo del sector
+    vel  = 5.6 + n*0.35;          // velocidad
     obst=[]; parts=[]; trail=[]; agachado=false; spawnX=cv.width*0.6;
     jug={x:92, y:suelo(), vy:0, enSuelo:true};
     fondo = crearFondo();
@@ -880,7 +880,8 @@ const Juego = (function(){
   function empezar(){ puntos=0; iniciarNivel(0); }
 
   function saltar(){
-    if(estado==='inicio'||estado==='muerto'||estado==='gano'){ empezar(); return; }
+    if(estado==='muerto'){ puntos=puntosNivel; iniciarNivel(nivel); return; }   // revivís en el mismo sector
+    if(estado==='inicio'||estado==='gano'){ empezar(); return; }
     if(estado==='sector'){ iniciarNivel(nivel+1); return; }
     if(estado==='corre' && jug.enSuelo){ jug.vy=SALTO; jug.enSuelo=false; beep(540,.09); }
   }
@@ -888,7 +889,7 @@ const Juego = (function(){
 
   function nuevoObst(){
     const s=suelo();
-    const dron = nivel>=2 && Math.random() < (0.20+nivel*0.025);
+    const dron = nivel>=1 && Math.random() < (0.20+nivel*0.025);
     if(dron) obst.push({tipo:'dron', x:cv.width+50, y:s-46, w:42, h:22});
     else { const h=30+Math.random()*(24+nivel*3); obst.push({tipo:'bloque', x:cv.width+50, y:s-h, w:24+Math.random()*16, h:h}); }
   }
@@ -996,7 +997,7 @@ const Juego = (function(){
       if(t%2===0) trail.push({x:jug.x+10, y:jug.y-14, vida:14});
       // spawn por distancia (justo y esquivable)
       spawnX-=vel;
-      if(spawnX<=0){ nuevoObst(); spawnX = (430 - nivel*14) + Math.random()*170; }
+      if(spawnX<=0){ nuevoObst(); spawnX = vel*(52 + Math.random()*(44 - nivel*2.5)); }   // más obstáculos, siempre saltables
       // colision con hitbox perdonador
       const padX=7, jx=jug.x+padX, jw=(agachado?30:34)-padX*2;
       const jtop = agachado? jug.y-22 : jug.y-40;
@@ -1034,7 +1035,7 @@ const Juego = (function(){
 
     if(estado==='inicio') cartelInicio();
     if(estado==='sector') cartel("SECTOR "+(nivel+1)+" ✓", LORE[nivel+1]||'', "▶ Tocá SALTAR para el siguiente", SECTORES[nivel].c);
-    if(estado==='muerto') cartel("GAME OVER", "Caíste en el sector "+(nivel+1)+" con "+puntos+" pts", "▶ Tocá SALTAR para reintentar", '#e05656');
+    if(estado==='muerto') cartel("CAÍSTE", "Sector "+(nivel+1)+" · "+SECTORES[nivel].n, "▶ Tocá SALTAR para reintentar este sector", '#e05656');
     if(estado==='gano')   cartel("★ ¡GANASTE! ★", GANAR, "▶ "+puntos+" pts · Tocá SALTAR para jugar de nuevo", '#ffd84d');
 
     raf=requestAnimationFrame(loop);
