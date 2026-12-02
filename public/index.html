@@ -433,7 +433,6 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
     <div class="j-top">
       <span class="j-title">△ Delta Runner — El Núcleo</span>
       <div class="j-top-r">
-        <button class="j-mini" id="jSound" onclick="Juego.sonido()" aria-label="Sonido" title="Sonido">🔊</button>
         <button class="j-close" onclick="cerrarJuego()" aria-label="Cerrar">✕</button>
       </div>
     </div>
@@ -797,7 +796,7 @@ const Juego = (function(){
   let estado='inicio';        // inicio | corre | sector | muerto | gano
   let nivel=0, dist=0, meta=0, vel=0, puntos=0, puntosNivel=0;
   let jug, obst, parts, trail, fondo, t=0, spawnX=0;
-  let agachado=false, sonidoOn=true, record=0, mejorSector=0, latido=0, rot=0;
+  let agachado=false, sonidoOn=false, record=0, mejorSector=0, latido=0, rot=0;
   // --- estadísticas POR CUENTA: cada usuario tiene su propio récord y sector ---
   function _uStats(){ try{ const u=JSON.parse(localStorage.getItem('delta_sesion')||'null'); return (u&&u.usuario)? u.usuario.toLowerCase() : 'invitado'; }catch(e){ return 'invitado'; } }
   function _tok(){ try{ const u=JSON.parse(localStorage.getItem('delta_sesion')||'null'); return u&&u.token; }catch(e){ return null; } }
