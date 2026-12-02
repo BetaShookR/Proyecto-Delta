@@ -795,7 +795,7 @@ const Juego = (function(){
   let estado='inicio';        // inicio | corre | sector | muerto | gano
   let nivel=0, dist=0, meta=0, vel=0, puntos=0, puntosNivel=0;
   let jug, obst, parts, trail, fondo, t=0, spawnX=0;
-  let agachado=false, sonidoOn=true, record=0, mejorSector=0, latido=0;
+  let agachado=false, sonidoOn=true, record=0, mejorSector=0, latido=0, rot=0;
   // --- estadísticas POR CUENTA: cada usuario tiene su propio récord y sector ---
   function _uStats(){ try{ const u=JSON.parse(localStorage.getItem('delta_sesion')||'null'); return (u&&u.usuario)? u.usuario.toLowerCase() : 'invitado'; }catch(e){ return 'invitado'; } }
   function _tok(){ try{ const u=JSON.parse(localStorage.getItem('delta_sesion')||'null'); return u&&u.token; }catch(e){ return null; } }
@@ -862,7 +862,7 @@ const Juego = (function(){
 
   // --- config de cada nivel: ARRANCA LENTO y sube de a poco ---
   function iniciarNivel(n){
-    nivel=n; dist=0; puntosNivel=puntos;
+    nivel=n; dist=0; puntosNivel=puntos; rot=0;
     meta = 4600 + n*600;          // largo del sector
     vel  = 5.6 + n*0.35;          // velocidad
     obst=[]; parts=[]; trail=[]; agachado=false; spawnX=cv.width*0.6;
@@ -912,6 +912,7 @@ const Juego = (function(){
   // ---------- dibujo ----------
   function pintarDeltita(x,y,ag){
     const c=SECTORES[nivel].c, w=34, h=ag?22:40, yb=y;
+    ctx.save(); const cx=x+w/2, cy=yb-h/2; ctx.translate(cx,cy); ctx.rotate(rot); ctx.translate(-cx,-cy);
     // estela
     const g=ctx.createLinearGradient(x,yb-h,x+w,yb);
     g.addColorStop(0,'#ffffff'); g.addColorStop(1,c);
@@ -921,6 +922,7 @@ const Juego = (function(){
     // ojos
     ctx.fillStyle='#04120d';
     ctx.fillRect(x+w/2-6, yb-h*0.42, 4, 5); ctx.fillRect(x+w/2+2, yb-h*0.42, 4, 5);
+    ctx.restore();
   }
   function hud(){
     const fg=col('--ink'), mut=col('--muted'), c=SECTORES[nivel].c;
@@ -993,7 +995,8 @@ const Juego = (function(){
     if(estado==='corre'){
       dist+=vel; puntos++;
       jug.vy+=GRAV; jug.y+=jug.vy;
-      if(jug.y>=s){ jug.y=s; jug.vy=0; jug.enSuelo=true; }
+      if(jug.y>=s){ jug.y=s; jug.vy=0; jug.enSuelo=true; rot=Math.round(rot/(Math.PI*2))*Math.PI*2; }   // cae derecho
+      else rot+=Math.PI*2/50;   // gira una vuelta por salto (estilo Geometry Dash)
       if(t%2===0) trail.push({x:jug.x+10, y:jug.y-14, vida:14});
       // spawn por distancia (justo y esquivable)
       spawnX-=vel;
