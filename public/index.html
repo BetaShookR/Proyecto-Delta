@@ -262,6 +262,9 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 #juego, #juego *{-webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none}
 #juego button:focus:not(:focus-visible){outline:none}
 @media (max-width:700px){ .j-hint{display:none} .j-ctrl{margin-top:8px} .j-btn{padding:16px} }
+.j-rot{display:none; text-align:center; color:var(--muted); font-size:.85rem; margin-top:10px}
+@media (orientation:portrait){ .j-card{justify-content:center} #jcv{flex:0 0 auto; aspect-ratio:1/1; height:auto; max-height:72vh} .j-rot{display:block} }
+@media (max-height:500px){ .j-hint{display:none} .j-card{padding:8px} .j-top{margin-bottom:6px} .j-ctrl{margin-top:6px} .j-btn{padding:10px} }
 
 /* --- easter egg: agradecimiento al profe --- */
 #creditos{position:fixed; inset:0; z-index:60; display:grid; place-items:center; padding:16px;
@@ -445,6 +448,7 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
       </div>
     </div>
     <canvas id="jcv" width="1000" height="500"></canvas>
+    <div class="j-rot">📱 girá el celu para verlo más grande</div>
     <div class="j-ctrl">
       <button class="j-btn" id="jDuck" aria-label="Agacharse">⬇ Agacharse</button>
       <button class="j-btn j-btn-main" id="jJump" aria-label="Saltar">⬆ Saltar</button>
@@ -1064,7 +1068,7 @@ const Juego = (function(){
   // el lienzo se adapta al tamaño de la ventana (siempre se ven al menos 760x520 unidades)
   function ajustarTam(){
     const w=cv.clientWidth, h=cv.clientHeight; if(!w||!h) return;
-    const sc=Math.min(h/520, w/760), nw=Math.round(w/sc), nh=Math.round(h/sc);
+    const minW=w<600?560:760, sc=Math.min(h/400, w/minW), nw=Math.round(w/sc), nh=Math.round(h/sc);
     if(nw===cv.width && nh===cv.height) return;
     const viejo=suelo(); cv.width=nw; cv.height=nh; const d=suelo()-viejo;
     if(jug) jug.y+=d; if(obst) for(const o of obst) o.y+=d;
