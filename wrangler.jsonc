@@ -1,6 +1,6 @@
 {
   "name": "proyecto-delta",
-  "main": "_worker.js",
+  "main": "public/_worker.js",
   "compatibility_date": "2025-09-01",
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "kv_namespaces": [
