@@ -814,7 +814,7 @@ const Juego = (function(){
   function guardarSector(){ try{ localStorage.setItem('delta_sector_'+_uStats(), mejorSector); }catch(e){} subirStats(); }
   cargarStats();
 
-  const GRAV=0.92, SALTO=-17;
+  const GRAV=0.5, SALTO=-12.5;   // salto mas suave: misma altura, mas tiempo en el aire
 
   // --- los 10 sectores: nombre + color temático ---
   const SECTORES=[
