@@ -1021,7 +1021,8 @@ const Juego = (function(){
       if(t%2===0) trail.push({x:jug.x+10, y:jug.y-14, vida:14});
       // spawn por distancia (justo y esquivable)
       spawnX-=vel;
-      if(spawnX<=0){ nuevoObst(); spawnX = vel*(60 + Math.random()*(40 - nivel*2.2)); }   // más obstáculos, siempre posibles
+      // el último obstáculo tiene que pasar ANTES de la meta: el tramo final queda libre
+      if(spawnX<=0 && dist < meta - cv.width - vel*60){ nuevoObst(); spawnX = vel*(60 + Math.random()*(40 - nivel*2.2)); }
       // colision con hitbox perdonador
       const padX=7, jx=jug.x+padX, jw=(agachado?30:34)-padX*2;
       const jtop = agachado? jug.y-22 : jug.y-40;
@@ -1047,6 +1048,17 @@ const Juego = (function(){
         const g=ctx.createLinearGradient(o.x,o.y,o.x,o.y+o.h); g.addColorStop(0,c); g.addColorStop(1,col('--bg'));
         ctx.fillStyle=g; ctx.fillRect(o.x,o.y,o.w,o.h);
         ctx.strokeStyle=c; ctx.lineWidth=1.5; ctx.strokeRect(o.x,o.y,o.w,o.h);
+      }
+    }
+    // línea de META al final del sector (se ve venir)
+    if(estado==='corre'){
+      const fx=jug.x+17+(meta-dist);
+      if(fx<cv.width+20){
+        const c2=SECTORES[nivel].c, sy=suelo();
+        ctx.fillStyle=c2+'30'; ctx.fillRect(fx-16,0,32,sy);
+        ctx.fillStyle=c2; ctx.fillRect(fx-2,0,4,sy);
+        for(let y=0;y<sy;y+=24){ ctx.fillStyle=(Math.floor(y/24)%2)?c2:'#ffffff'; ctx.fillRect(fx-8,y,6,12); ctx.fillRect(fx+2,y+12,6,12); }
+        ctx.textAlign='center'; ctx.fillStyle=c2; ctx.font="800 18px Sora,sans-serif"; ctx.fillText("META", fx, 90);
       }
     }
     // particulas
